@@ -26,6 +26,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { ShortcutsDialog } from "@/actions/components/shortcuts-dialog";
 import Image from "next/image";
 import { cn } from "@/utils/ui";
+import { TemplateModeSheet } from "@/lyricslop/template/template-mode-sheet";
 
 export function EditorHeader() {
 	return (
@@ -35,6 +36,7 @@ export function EditorHeader() {
 				<EditableProjectName />
 			</div>
 			<nav className="flex items-center gap-2">
+				<TemplateModeSheet />
 				<FeedbackPopover />
 				<ExportButton />
 				<ThemeToggle />

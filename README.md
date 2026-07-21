@@ -1,4 +1,52 @@
-# OpenCut (Legacy)
+# Lyricslop Studio
+
+Lyricslop Studio is a local-first fork of OpenCut Classic for authoring exact
+lyric-video templates. The artist works in the full multi-track editor, marks
+one explicit footage slot, and exports an immutable template manifest. A later
+Lyricslop Remotion compiler consumes that manifest and replaces only the
+marked footage slot for batch promo renders.
+
+## Current template-mode slice
+
+1. Create the full edit in the editor: song, lyric text, fonts, layout, cuts
+   and effects are authored by the artist.
+2. Select exactly one video clip in the timeline and use **Template mode** to
+   declare it the main footage slot.
+3. Use **Lock & export manifest** to download a versioned
+   `*.lyricslop.json` template manifest.
+
+The manifest export is intentionally the first bridge boundary. It preserves
+the real project state and slot identity without claiming that arbitrary
+OpenCut effects already have Remotion parity. The compiler and batch renderer
+will only support verified rendering primitives before a template can be used
+for production.
+
+## Run Lyricslop Studio locally
+
+The first local iteration needs only Bun and a Chromium-based browser. Project
+files and media are kept in browser-local storage; no artist media belongs in
+this repository.
+
+```bash
+bun install
+bun run dev:studio
+```
+
+Open [http://127.0.0.1:43128/projects](http://127.0.0.1:43128/projects).
+Create a project, author the edit, then use **Template mode** in the editor
+header to define the swap slot and download the manifest.
+
+## Status and next boundary
+
+The editor and manifest boundary are working. The next implementation stage is
+a constrained compiler from the exported manifest to the existing Lyricslop
+Remotion render pipeline. It must reject unsupported OpenCut primitives rather
+than silently producing a visually different render.
+
+This fork retains OpenCut's MIT license. See [LICENSE](LICENSE) and the
+upstream project attribution below.
+
+# OpenCut Classic (upstream)
 
 This is the original OpenCut codebase. It's archived and no longer maintained.
 
@@ -159,4 +207,3 @@ See our [Contributing Guide](.github/CONTRIBUTING.md) for detailed setup instruc
 ---
 
 ![Star History Chart](https://api.star-history.com/svg?repos=opencut-app/opencut&type=Date)
-

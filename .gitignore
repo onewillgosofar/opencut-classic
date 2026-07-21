@@ -4,6 +4,9 @@
 .tool-versions
 
 node_modules
+.next
+.playwright-cli
+output
 .cursorignore
 .turbo
 
