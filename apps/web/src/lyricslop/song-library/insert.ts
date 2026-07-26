@@ -144,7 +144,7 @@ export function insertLyricSongIntoTimeline({
 						startTime: word.startMs / 1000,
 						duration: Math.max(0.04, (word.endMs - word.startMs) / 1000),
 						style: {
-							fontSize: 5,
+							fontSize: 2,
 							fontWeight: "bold",
 							placement: { verticalAlign: "middle" },
 						},
@@ -154,6 +154,14 @@ export function insertLyricSongIntoTimeline({
 					placement: { mode: "explicit", trackId: textTrack.getTrackId() },
 					element: {
 						...cue,
+						params: {
+							...cue.params,
+							fontFamily: "TikTok Sans",
+							fontSize: 2,
+							color: "#ffffff",
+							outlineColor: "#000000",
+							outlineWidth: 1,
+						},
 						name: section ? `${section.name}: ${word.text}` : word.text,
 						lyricslop: {
 							masterId: song.id,

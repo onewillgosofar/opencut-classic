@@ -1,5 +1,9 @@
 import type { TProject } from "@/project/types";
-import type { AudioElement, AudioTrack } from "@/timeline/types";
+import type {
+	AudioElement,
+	AudioTrack,
+	TScene,
+} from "@/timeline/types";
 import type { LyricslopTemplateManifest, LyricslopTemplateState } from "./contracts";
 import { LYRICSLOP_TEMPLATE_SCHEMA_VERSION } from "./contracts";
 
@@ -27,7 +31,7 @@ function serializableProject({
 	const { timelineViewState: _timelineViewState, ...projectWithoutView } = project;
 	return {
 		...projectWithoutView,
-		scenes: projectWithoutView.scenes.map((scene) => ({
+		scenes: projectWithoutView.scenes.map((scene): TScene => ({
 			...scene,
 			tracks: {
 				...scene.tracks,
@@ -35,10 +39,7 @@ function serializableProject({
 					...scene.tracks.main,
 					elements: [...scene.tracks.main.elements],
 				},
-				overlay: scene.tracks.overlay.map((track) => ({
-					...track,
-					elements: [...track.elements],
-				})),
+				overlay: scene.tracks.overlay,
 				audio: scene.tracks.audio.map((track) => serializableAudioTrack({ track })),
 			},
 		})),

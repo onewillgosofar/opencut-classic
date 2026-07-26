@@ -3,11 +3,20 @@ import type { ElementRef } from "@/timeline/types";
 
 export const LYRICSLOP_TEMPLATE_SCHEMA_VERSION = 1;
 
-export interface FootageSlot {
+export interface TimelineVideoFootageSlot {
+	kind: "timeline-video";
 	trackId: string;
 	elementId: string;
 	label: string;
 }
+
+export interface VirtualFootageSlot {
+	kind: "virtual";
+	label: string;
+}
+
+/** A template may reserve an empty slot when footage is supplied at render time. */
+export type FootageSlot = TimelineVideoFootageSlot | VirtualFootageSlot;
 
 export interface LyricslopTemplateState {
 	name: string;
@@ -44,10 +53,18 @@ export function toFootageSlot({
 }: {
 	ref: ElementRef;
 	label: string;
-}): FootageSlot {
+}): TimelineVideoFootageSlot {
 	return {
+		kind: "timeline-video",
 		trackId: ref.trackId,
 		elementId: ref.elementId,
 		label,
+	};
+}
+
+export function createVirtualFootageSlot(): VirtualFootageSlot {
+	return {
+		kind: "virtual",
+		label: "Footage placeholder",
 	};
 }

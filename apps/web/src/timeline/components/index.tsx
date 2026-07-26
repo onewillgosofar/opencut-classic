@@ -33,7 +33,13 @@ import {
 } from "react";
 import { useContainerSize } from "@/hooks/use-container-size";
 import type { MediaTime } from "@/wasm";
-import type { ElementDragView, DropTarget } from "@/timeline";
+import type {
+	AudioElement,
+	ElementDragView,
+	DropTarget,
+	SceneTracks,
+	TimelineElement,
+} from "@/timeline";
 import { TimelineTrackContent } from "./timeline-track";
 import { TimelinePlayhead } from "./timeline-playhead";
 import { SelectionBox } from "@/selection/selection-box";
@@ -91,6 +97,7 @@ import { invokeAction } from "@/actions";
 import {
 	BatchCommand,
 	DeleteElementsCommand,
+	TracksSnapshotCommand,
 	UpdateElementsCommand,
 } from "@/commands";
 import { resolveTimelineElementIntersections } from "./selection-hit-testing";
@@ -102,7 +109,18 @@ import {
 	isLyricslopAudioTrack,
 	isLyricslopCueTrack,
 } from "@/timeline/lyricslop-lane";
-import { TICKS_PER_SECOND } from "@/wasm";
+import {
+	addMediaTime,
+	maxMediaTime,
+	mediaTime,
+	minMediaTime,
+	subMediaTime,
+	TICKS_PER_SECOND,
+	ZERO_MEDIA_TIME,
+} from "@/wasm";
+import type { Command } from "@/commands/base-command";
+import { BASE_TIMELINE_PIXELS_PER_SECOND } from "@/timeline/scale";
+import { generateUUID } from "@/utils/id";
 
 const TRACKS_CONTAINER_MAX_HEIGHT = 800;
 const FALLBACK_CONTAINER_WIDTH = 1000;
@@ -130,6 +148,10 @@ const TRACK_ICONS: Record<TimelineTrack["type"], ReactNode> = {
 		/>
 	),
 };
+
+function cloneSceneTracks({ tracks }: { tracks: SceneTracks }): SceneTracks {
+	return structuredClone(tracks);
+}
 
 export function Timeline() {
 	const snappingEnabled = useTimelineStore((s) => s.snappingEnabled);
@@ -182,11 +204,23 @@ export function Timeline() {
 					trackId: track.id,
 					elementId: element.id,
 				}));
-			const sectionDuration = section.endTime - section.startTime;
-			const updates = retainedCues.map(({ track, element }) => ({
+			const sectionDuration = subMediaTime({
+				a: section.endTime,
+				b: section.startTime,
+			});
+			const updates: Array<{
+				trackId: string;
+				elementId: string;
+				patch: Partial<TimelineElement>;
+			}> = retainedCues.map(({ track, element }) => ({
 				trackId: track.id,
 				elementId: element.id,
-				patch: { startTime: element.startTime - section.startTime },
+				patch: {
+					startTime: subMediaTime({
+						a: element.startTime,
+						b: section.startTime,
+					}),
+				},
 			}));
 
 			for (const track of scene.tracks.audio) {
@@ -198,32 +232,250 @@ export function Timeline() {
 						continue;
 					}
 
-					const leadingTrim = Math.max(
-						0,
-						section.startTime - element.startTime,
-					);
-					const trailingTrim = Math.max(
-						0,
-						element.startTime + element.duration - section.endTime,
-					);
+					const leadingTrim = maxMediaTime({
+						a: ZERO_MEDIA_TIME,
+						b: subMediaTime({
+							a: section.startTime,
+							b: element.startTime,
+						}),
+					});
+					const trailingTrim = maxMediaTime({
+						a: ZERO_MEDIA_TIME,
+						b: subMediaTime({
+							a: addMediaTime({
+								a: element.startTime,
+								b: element.duration,
+							}),
+							b: section.endTime,
+						}),
+					});
 					updates.push({
 						trackId: track.id,
 						elementId: element.id,
 						patch: {
-							startTime: 0,
+							startTime: ZERO_MEDIA_TIME,
 							duration: sectionDuration,
-							trimStart: element.trimStart + leadingTrim,
-							trimEnd: element.trimEnd + trailingTrim,
+							trimStart: addMediaTime({
+								a: element.trimStart,
+								b: leadingTrim,
+							}),
+							trimEnd: addMediaTime({
+								a: element.trimEnd,
+								b: trailingTrim,
+							}),
 						},
 					});
 				}
 			}
 
-			const commands = [new UpdateElementsCommand({ updates })];
+			const commands: Command[] = [new UpdateElementsCommand({ updates })];
 			if (deletedCues.length > 0) {
 				commands.push(new DeleteElementsCommand({ elements: deletedCues }));
 			}
 			editor.command.execute({ command: new BatchCommand(commands) });
+		},
+		[editor.command, scene],
+	);
+	const handleMoveLyricSection = useCallback(
+		({
+			section,
+			delta,
+		}: {
+			section: ReturnType<typeof getLyricslopSectionRanges>[number];
+			delta: MediaTime;
+		}) => {
+			if (!scene || delta === 0) return;
+			const isMember = (element: TimelineElement) =>
+				element.lyricslop?.instanceId === section.instanceId &&
+				(section.isDetached
+					? element.lyricslop?.bundleId === section.sectionId
+					: !element.lyricslop?.bundleId);
+			const members: TimelineElement[] = [];
+			for (const track of scene.tracks.overlay) members.push(...track.elements);
+			members.push(...scene.tracks.main.elements);
+			for (const track of scene.tracks.audio) members.push(...track.elements);
+			const movingMembers = members.filter(isMember);
+			if (movingMembers.length === 0) return;
+			const minimumStart = movingMembers.reduce(
+				(current, element) =>
+					minMediaTime({ a: current, b: element.startTime }),
+				movingMembers[0].startTime,
+			);
+			const appliedDelta = maxMediaTime({
+				a: subMediaTime({ a: ZERO_MEDIA_TIME, b: minimumStart }),
+				b: delta,
+			});
+			if (appliedDelta === 0) return;
+			const before = scene.tracks;
+			const after = cloneSceneTracks({ tracks: before });
+			for (const track of after.overlay) {
+				for (const element of track.elements) {
+					if (!isMember(element)) continue;
+					element.startTime = addMediaTime({
+						a: element.startTime,
+						b: appliedDelta,
+					});
+				}
+			}
+			for (const element of after.main.elements) {
+				if (!isMember(element)) continue;
+				element.startTime = addMediaTime({
+					a: element.startTime,
+					b: appliedDelta,
+				});
+			}
+			for (const track of after.audio) {
+				for (const element of track.elements) {
+					if (!isMember(element)) continue;
+					element.startTime = addMediaTime({
+						a: element.startTime,
+						b: appliedDelta,
+					});
+				}
+			}
+			editor.command.execute({
+				command: new TracksSnapshotCommand({ before, after }),
+			});
+		},
+		[editor.command, scene],
+	);
+	const handleDetachLyricSection = useCallback(
+		(section: ReturnType<typeof getLyricslopSectionRanges>[number]) => {
+			if (!scene || section.isDetached) return;
+			const before = scene.tracks;
+			const after = cloneSceneTracks({ tracks: before });
+			let foundAudio = false;
+			for (const track of after.overlay) {
+				for (const element of track.elements) {
+					if (
+						element.lyricslop?.role !== "cue" ||
+						element.lyricslop.instanceId !== section.instanceId ||
+						element.lyricslop.sectionId !== section.sectionId
+					)
+						continue;
+					element.lyricslop = {
+						...element.lyricslop,
+						bundleId: section.sectionId,
+					};
+				}
+			}
+			for (const track of after.audio) {
+				track.elements = track.elements.flatMap((element) => {
+					if (
+						element.lyricslop?.role !== "audio" ||
+						element.lyricslop.instanceId !== section.instanceId ||
+						element.lyricslop.bundleId ||
+						section.startTime < element.startTime ||
+						section.endTime >
+							addMediaTime({
+								a: element.startTime,
+								b: element.duration,
+							})
+					) {
+						return [element];
+					}
+					const baseLyricslop = element.lyricslop;
+					foundAudio = true;
+					const end = addMediaTime({
+						a: element.startTime,
+						b: element.duration,
+					});
+					const beforeDuration = subMediaTime({
+						a: section.startTime,
+						b: element.startTime,
+					});
+					const detachedDuration = subMediaTime({
+						a: section.endTime,
+						b: section.startTime,
+					});
+					const afterDuration = subMediaTime({
+						a: end,
+						b: section.endTime,
+					});
+					const makeSlice = ({
+						startTime,
+						duration,
+						trimStart,
+						trimEnd,
+						bundleId,
+					}: {
+						startTime: MediaTime;
+						duration: MediaTime;
+						trimStart: MediaTime;
+						trimEnd: MediaTime;
+						bundleId?: string;
+					}): AudioElement => ({
+						...element,
+						id: generateUUID(),
+						startTime,
+						duration,
+						trimStart,
+						trimEnd,
+						lyricslop: {
+							...baseLyricslop,
+							...(bundleId
+								? {
+										bundleId,
+										sectionId: section.sectionId,
+										sectionName: section.name,
+										sectionColor: section.color,
+									}
+								: {}),
+						},
+					});
+					return [
+						...(beforeDuration > 0
+							? [
+									makeSlice({
+										startTime: element.startTime,
+										duration: beforeDuration,
+										trimStart: element.trimStart,
+										trimEnd: addMediaTime({
+											a: element.trimEnd,
+											b: subMediaTime({
+												a: end,
+												b: section.startTime,
+											}),
+										}),
+									}),
+								]
+							: []),
+						makeSlice({
+							startTime: section.startTime,
+							duration: detachedDuration,
+							trimStart: addMediaTime({
+								a: element.trimStart,
+								b: beforeDuration,
+							}),
+							trimEnd: addMediaTime({
+								a: element.trimEnd,
+								b: afterDuration,
+							}),
+							bundleId: section.sectionId,
+						}),
+						...(afterDuration > 0
+							? [
+									makeSlice({
+										startTime: section.endTime,
+										duration: afterDuration,
+										trimStart: addMediaTime({
+											a: element.trimStart,
+											b: addMediaTime({
+												a: beforeDuration,
+												b: detachedDuration,
+											}),
+										}),
+										trimEnd: element.trimEnd,
+									}),
+								]
+							: []),
+					];
+				});
+			}
+			if (!foundAudio) return;
+			editor.command.execute({
+				command: new TracksSnapshotCommand({ before, after }),
+			});
 		},
 		[editor.command, scene],
 	);
@@ -599,6 +851,8 @@ export function Timeline() {
 									sections={lyricSectionRanges}
 									zoomLevel={zoomLevel}
 									onCutSection={handleCutLyricSection}
+									onDetachSection={handleDetachLyricSection}
+									onMoveSection={handleMoveLyricSection}
 								/>
 							)}
 							{/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- spatial gesture surface (tracks container background); direct-target clicks here originate box-select or clear selection. Keyboard control is global timeline shortcuts. */}
@@ -871,12 +1125,21 @@ function LyricSectionRail({
 	sections,
 	zoomLevel,
 	onCutSection,
+	onDetachSection,
+	onMoveSection,
 }: {
 	sections: ReturnType<typeof getLyricslopSectionRanges>;
 	zoomLevel: number;
 	onCutSection: (
 		section: ReturnType<typeof getLyricslopSectionRanges>[number],
 	) => void;
+	onDetachSection: (
+		section: ReturnType<typeof getLyricslopSectionRanges>[number],
+	) => void;
+	onMoveSection: (args: {
+		section: ReturnType<typeof getLyricslopSectionRanges>[number];
+		delta: MediaTime;
+	}) => void;
 }) {
 	return (
 		<div
@@ -892,7 +1155,10 @@ function LyricSectionRail({
 				const width = Math.max(
 					2,
 					timelineTimeToPixels({
-						time: section.endTime - section.startTime,
+						time: subMediaTime({
+							a: section.endTime,
+							b: section.startTime,
+						}),
 						zoomLevel,
 					}),
 				);
@@ -901,7 +1167,7 @@ function LyricSectionRail({
 				return (
 					<div
 						key={section.id}
-						className="absolute top-1 bottom-1 flex min-w-0 items-center gap-2 overflow-hidden rounded-sm border px-3 text-[10px] font-semibold tracking-wide whitespace-nowrap"
+						className="absolute top-1 bottom-1 flex min-w-0 cursor-grab items-center gap-2 overflow-hidden rounded-sm border px-3 text-[10px] font-semibold tracking-wide whitespace-nowrap active:cursor-grabbing"
 						style={{
 							left: `${left}px`,
 							width: `${width}px`,
@@ -910,6 +1176,32 @@ function LyricSectionRail({
 							color: section.color,
 						}}
 						title={label}
+						onPointerDown={(event) => {
+							if (
+								event.button !== 0 ||
+								(event.target instanceof Element &&
+									event.target.closest("button"))
+							)
+								return;
+							event.currentTarget.setPointerCapture(event.pointerId);
+							const originX = event.clientX;
+							const element = event.currentTarget;
+							const onPointerUp = (upEvent: PointerEvent) => {
+								const delta = mediaTime({
+									ticks: Math.round(
+										((upEvent.clientX - originX) /
+											(BASE_TIMELINE_PIXELS_PER_SECOND * zoomLevel)) *
+											TICKS_PER_SECOND,
+									),
+								});
+								if (delta !== ZERO_MEDIA_TIME)
+									onMoveSection({ section, delta });
+								element.removeEventListener("pointerup", onPointerUp);
+							};
+							element.addEventListener("pointerup", onPointerUp, {
+								once: true,
+							});
+						}}
 					>
 						<span className="min-w-0 truncate">{label}</span>
 						<Button
@@ -924,6 +1216,20 @@ function LyricSectionRail({
 						>
 							Cut {section.name}
 						</Button>
+						{!section.isDetached && (
+							<Button
+								size="sm"
+								variant="ghost"
+								className="h-5 shrink-0 px-2 text-[9px] font-semibold"
+								onMouseDown={(event) => event.stopPropagation()}
+								onClick={(event) => {
+									event.stopPropagation();
+									onDetachSection(section);
+								}}
+							>
+								Detach
+							</Button>
+						)}
 					</div>
 				);
 			})}

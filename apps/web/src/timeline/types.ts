@@ -128,6 +128,8 @@ interface BaseTimelineElement {
 		sectionId?: string;
 		sectionName?: string;
 		sectionColor?: string;
+		/** Present once a song section is deliberately split off as its own editable bundle. */
+		bundleId?: string;
 	};
 }
 

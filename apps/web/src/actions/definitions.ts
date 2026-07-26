@@ -152,6 +152,26 @@ export const ACTIONS = {
 
 export type TAction = keyof typeof ACTIONS;
 
+const ACTIONS_REQUIRING_ARGS = new Set<string>([
+	"remove-media-asset",
+	"remove-media-assets",
+]);
+
+/**
+ * Runtime guard for actions that can be invoked from a keyboard shortcut.
+ * Actions that require asset metadata are intentionally excluded: persisted
+ * shortcuts cannot supply their required arguments safely.
+ */
+export function isActionWithOptionalArgs(
+	value: unknown,
+): value is TActionWithOptionalArgs {
+	return (
+		typeof value === "string" &&
+		value in ACTIONS &&
+		!ACTIONS_REQUIRING_ARGS.has(value)
+	);
+}
+
 const ACTION_DEFAULT_SHORTCUTS = [
 	["toggle-play", ["space", "k"]],
 	["seek-forward", ["l"]],

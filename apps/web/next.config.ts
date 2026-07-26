@@ -9,6 +9,7 @@ const nextConfig: NextConfig = {
 	reactStrictMode: true,
 	productionBrowserSourceMaps: true,
 	output: "standalone",
+	serverExternalPackages: ["@remotion/bundler", "@remotion/renderer"],
 	images: {
 		remotePatterns: [
 			{

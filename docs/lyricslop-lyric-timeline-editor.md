@@ -22,18 +22,27 @@ the Lyric editor. The Studio then holds the actual editable template timeline.
 2. Correct the lyrics naturally in the Lyric editor. `Enter` splits a line at
    the caret; whole contiguous lines can be labelled Intro, Hook, Verse,
    Bridge, Outro or Custom.
-3. Insert the complete song into the timeline. Section ranges are colour-coded
+3. Use **Re-align timings** after artist corrections. ElevenLabs receives the
+   original audio and final full-song text; the artist's lines and sections are
+   retained, and a provider word-count mismatch leaves existing timing intact.
+4. Insert the complete song into the timeline. Section ranges are colour-coded
    in a rail above the word cues and outlined around the matching lyrics lane.
-4. Use **Cut Hook 1** (or another section) to retain that exact region. It
+   Dragging an attached range moves the full linked song block. **Detach**
+   splits its audio at the section boundaries and makes only that audio/cue
+   bundle independently movable.
+5. Use **Cut Hook 1** (or another section) to retain that exact region. It
    trims song audio, removes outside lyric cues and rebases retained media to
    `0:00` in one undoable operation.
-5. Adjust individual cue timing through normal Studio trim handles when needed.
+6. Adjust individual cue timing through normal Studio trim handles when needed.
    The cue and audio lanes stay visibly linked but remain independently
    editable.
-6. Set lyric typography and display once from the Lyrics settings: preset,
+7. Set lyric typography and display once from the Lyrics settings: preset,
    font, size, outline, word/line grouping, letter case and punctuation.
-7. Create the visual edit, declare exactly one footage clip in Template mode
-   and export the locked manifest.
+8. Create the visual edit, then either declare a timeline footage clip or
+   reserve an empty footage slot in Template mode. **Lock template & create
+   video** saves the locked local snapshot and opens the in-app render screen.
+   The empty slot accepts an uploaded or Yoinks-downloaded stock-video source
+   at render time.
 
 ## Guarantees
 
@@ -42,18 +51,20 @@ the Lyric editor. The Studio then holds the actual editable template timeline.
   timeline is the template truth.
 - Undo/redo treats a Section cut as one history operation (`Cmd/Ctrl+Z`, then
   `Cmd/Ctrl+Shift+Z`).
+- New projects use a vertical 1080×1920 canvas. The TikTok default is TikTok
+  Sans, white with a black outline, no effects and font size `2`.
 - Lyrics display formatting never changes stored artist wording or timing.
 - Song library/project data and media stay browser-local; no artist media or
   credentials belongs in Git.
 
 ## Template boundary
 
-The current Studio export writes a `*.lyricslop.json` manifest that serializes
-the cut timeline, lyrics metadata, visual styling and one explicit footage
-slot. A future constrained Remotion compiler consumes that manifest, renders
-the lyric cues and swaps only the declared footage slot. The compiler is not
-yet part of this repository and must reject unsupported OpenCut primitives
-instead of rendering an approximate result.
+Locking writes a local `LyricslopTemplateManifest` snapshot that serializes the
+cut timeline, lyrics metadata, visual styling and one explicit footage slot.
+The constrained local Remotion compiler consumes that snapshot, renders the
+lyric cues and swaps only the declared footage slot. A virtual slot gets its
+source from the render request rather than a Studio timeline element. Unsupported
+OpenCut primitives block the render instead of producing an approximate MP4.
 
 ## Verification
 
@@ -62,4 +73,5 @@ instead of rendering an approximate result.
 - Cut one section, verify cue/audio synchrony at `0:00`, then undo and redo.
 - Change letter case and punctuation in Lyrics settings; verify the preview
   changes while the cue labels and timings remain unchanged.
-- Lock a template with one footage slot and inspect its downloaded manifest.
+- Lock a template with one footage slot, open the in-app render screen and
+  verify a short source loops while a long source is cut to the template end.

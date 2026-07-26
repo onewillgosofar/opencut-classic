@@ -3,7 +3,12 @@ import {
 	type LyricSectionKind,
 } from "@/lyricslop/song-library/contracts";
 import type { TScene, TimelineTrack } from "@/timeline";
-import type { MediaTime } from "@/wasm";
+import {
+	addMediaTime,
+	maxMediaTime,
+	minMediaTime,
+	type MediaTime,
+} from "@/wasm";
 
 export type LyricslopSectionRange = {
 	id: string;
@@ -11,6 +16,7 @@ export type LyricslopSectionRange = {
 	instanceId: string;
 	name: string;
 	color: string;
+	isDetached: boolean;
 	startTime: MediaTime;
 	endTime: MediaTime;
 };
@@ -69,6 +75,7 @@ export function getLyricslopSectionRanges({
 			instanceId: string;
 			name: string;
 			fallbackColor?: string;
+			isDetached: boolean;
 			startTime: MediaTime;
 			endTime: MediaTime;
 		}
@@ -81,11 +88,17 @@ export function getLyricslopSectionRanges({
 			const instanceId = element.lyricslop?.instanceId;
 			if (!sectionId || !instanceId) continue;
 			const rangeId = `${instanceId}:${sectionId}`;
-			const endTime = element.startTime + element.duration;
+			const endTime = addMediaTime({
+				a: element.startTime,
+				b: element.duration,
+			});
 			const current = sections.get(rangeId);
 			if (current) {
-				current.startTime = Math.min(current.startTime, element.startTime);
-				current.endTime = Math.max(current.endTime, endTime);
+				current.startTime = minMediaTime({
+					a: current.startTime,
+					b: element.startTime,
+				});
+				current.endTime = maxMediaTime({ a: current.endTime, b: endTime });
 				continue;
 			}
 			sections.set(rangeId, {
@@ -94,6 +107,7 @@ export function getLyricslopSectionRanges({
 				instanceId,
 				name: getSectionName({ element }),
 				fallbackColor: element.lyricslop?.sectionColor,
+				isDetached: element.lyricslop?.bundleId === sectionId,
 				startTime: element.startTime,
 				endTime,
 			});

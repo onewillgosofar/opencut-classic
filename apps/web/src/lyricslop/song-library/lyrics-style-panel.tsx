@@ -38,10 +38,10 @@ type LyricFormatting = {
 
 const TIKTOK_DEFAULT_STYLE: LyricStylePatch = {
 	fontFamily: "TikTok Sans",
-	fontSize: 8,
+	fontSize: 2,
 	color: "#ffffff",
 	outlineColor: "#000000",
-	outlineWidth: 1.2,
+	outlineWidth: 1,
 } as const;
 
 const FONT_OPTIONS = ["TikTok Sans", "Arial", "Inter", "Georgia"] as const;

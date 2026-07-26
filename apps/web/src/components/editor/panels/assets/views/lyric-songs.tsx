@@ -28,9 +28,12 @@ import {
 	listLyricSongs,
 	saveLyricSong,
 } from "@/lyricslop/song-library/storage";
-import { transcribeLyricSong } from "@/lyricslop/song-library/transcribe";
+import {
+	realignLyricSong,
+	transcribeLyricSong,
+} from "@/lyricslop/song-library/transcribe";
 import { insertLyricSongIntoTimeline } from "@/lyricslop/song-library/insert";
-import { Pencil, Redo2, Trash2, Undo2 } from "lucide-react";
+import { Pencil, Redo2, Sparkles, Trash2, Undo2 } from "lucide-react";
 import { useAssetsPanelStore } from "../assets-panel-store";
 
 const KINDS: { value: LyricSectionKind; label: string }[] = [
@@ -539,6 +542,31 @@ export function LyricSongsView() {
 		}
 	};
 
+	const realignSelectedSong = async () => {
+		if (!selected) return;
+		setBusy(true);
+		try {
+			const alignment = await realignLyricSong({ song: selected });
+			await persist({
+				next: revise({
+					song: selected,
+					update: { ...alignment, status: "ready" },
+				}),
+			});
+			toast.success(
+				"Timings re-aligned. Replace the lyric timeline when you are ready to apply them.",
+			);
+		} catch (error) {
+			toast.error(
+				error instanceof Error
+					? error.message
+					: "Could not re-align lyric timings.",
+			);
+		} finally {
+			setBusy(false);
+		}
+	};
+
 	return (
 		<PanelView
 			title="Lyric songs"
@@ -672,6 +700,16 @@ export function LyricSongsView() {
 										</div>
 									</div>
 									<div className="flex h-10 items-center justify-end gap-1 border-b px-1">
+										<Button
+											className="mr-auto"
+											disabled={busy}
+											size="sm"
+											variant="outline"
+											onClick={() => void realignSelectedSong()}
+										>
+											<Sparkles className="size-3.5" />
+											Re-align timings
+										</Button>
 										<Button
 											aria-label="Undo lyric change"
 											disabled={!canUndo}

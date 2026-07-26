@@ -540,7 +540,7 @@ async function createAlignedAudioClip({ file, startMs, endMs }: { file: File; st
 	}
 }
 
-function encodeWav({ buffer, startFrame, endFrame }: { buffer: AudioBuffer; startFrame: number; endFrame: number }): Uint8Array {
+function encodeWav({ buffer, startFrame, endFrame }: { buffer: AudioBuffer; startFrame: number; endFrame: number }): ArrayBuffer {
 	const channels = buffer.numberOfChannels;
 	const frames = endFrame - startFrame;
 	const bytesPerSample = 2;
@@ -567,7 +567,7 @@ function encodeWav({ buffer, startFrame, endFrame }: { buffer: AudioBuffer; star
 			offset += bytesPerSample;
 		}
 	}
-	return new Uint8Array(bytes);
+	return bytes;
 }
 
 function writeWavText({ view, offset, value }: { view: DataView; offset: number; value: string }): void {
