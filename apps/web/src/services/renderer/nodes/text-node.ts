@@ -2,8 +2,12 @@ import { BaseNode } from "./base-node";
 import type { TextElement } from "@/timeline";
 import type { EffectPass } from "@/effects/types";
 import type { BlendMode, Transform } from "@/rendering";
-import { drawMeasuredTextLayout } from "@/text/primitives";
+import {
+	drawMeasuredTextLayout,
+	strokeMeasuredTextLayout,
+} from "@/text/primitives";
 import type { MeasuredTextElement } from "@/text/measure-element";
+import { FONT_SIZE_SCALE_REFERENCE } from "@/text/typography";
 
 export type TextNodeParams = TextElement & {
 	transform: Transform;
@@ -19,6 +23,8 @@ export interface ResolvedTextNodeState {
 	opacity: number;
 	textColor: string;
 	backgroundColor: string;
+	outlineColor: string;
+	outlineWidth: number;
 	effectPasses: EffectPass[][];
 	measuredText: MeasuredTextElement;
 }
@@ -46,6 +52,17 @@ export function renderTextToContext({
 	ctx.scale(resolved.transform.scaleX, resolved.transform.scaleY);
 	if (resolved.transform.rotate) {
 		ctx.rotate((resolved.transform.rotate * Math.PI) / 180);
+	}
+	if (resolved.outlineWidth > 0) {
+		strokeMeasuredTextLayout({
+			ctx,
+			layout: resolved.measuredText,
+			strokeColor: resolved.outlineColor,
+			strokeWidth:
+				resolved.outlineWidth *
+				(node.params.canvasHeight / FONT_SIZE_SCALE_REFERENCE),
+			textBaseline: baseline,
+		});
 	}
 
 	drawMeasuredTextLayout({

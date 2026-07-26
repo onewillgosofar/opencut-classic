@@ -112,6 +112,23 @@ interface BaseTimelineElement {
 	sourceDuration?: MediaTime;
 	animations?: ElementAnimations;
 	params: ParamValues;
+	/** Lyricslop master linkage. This augments native OpenCut elements; it never creates a new renderer primitive. */
+	lyricslop?: {
+		masterId: string;
+		masterVersion: number;
+		instanceId: string;
+		role: "audio" | "cue";
+		lineId?: string;
+		display?: {
+			mode: "words" | "line";
+			wordsPerDisplay?: number;
+		};
+		formatting?: "normal" | "lowercase" | "uppercase";
+		showPunctuation?: boolean;
+		sectionId?: string;
+		sectionName?: string;
+		sectionColor?: string;
+	};
 }
 
 export interface VideoElement extends BaseTimelineElement {

@@ -12,7 +12,6 @@ import type { MediaTime } from "@/wasm";
 
 interface UseTimelinePlayheadProps {
 	zoomLevel: number;
-	rulerRef: React.RefObject<HTMLDivElement | null>;
 	rulerScrollRef: React.RefObject<HTMLDivElement | null>;
 	tracksScrollRef: React.RefObject<HTMLDivElement | null>;
 	playheadRef?: React.RefObject<HTMLDivElement | null>;
@@ -20,7 +19,6 @@ interface UseTimelinePlayheadProps {
 
 export function useTimelinePlayhead({
 	zoomLevel,
-	rulerRef,
 	rulerScrollRef,
 	tracksScrollRef,
 	playheadRef,
@@ -37,7 +35,6 @@ export function useTimelinePlayhead({
 		getActiveProjectFps: () => editor.project.getActive()?.settings.fps ?? null,
 		isShiftHeld: () => isShiftHeldRef.current,
 		getIsPlaying: () => editor.playback.getIsPlaying(),
-		getRulerEl: () => rulerRef.current,
 		getRulerScrollEl: () => rulerScrollRef.current,
 		getTracksScrollEl: () => tracksScrollRef.current,
 		getPlayheadEl: () => playheadRef?.current ?? null,

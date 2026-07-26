@@ -1,6 +1,7 @@
 "use client";
 
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Button } from "@/components/ui/button";
 import {
 	Delete02Icon,
 	MagicWand05Icon,
@@ -11,6 +12,7 @@ import {
 	ViewOffSlashIcon,
 	VolumeHighIcon,
 	VolumeOffIcon,
+	Settings01Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { OcShapesIcon, OcVideoIcon } from "@/components/icons";
@@ -81,16 +83,31 @@ import { useInitialScrollBottom } from "@/timeline/hooks/use-initial-scroll-bott
 import { useTimelineResize } from "@/timeline/hooks/use-timeline-resize";
 import { useTimelineStore } from "@/timeline/timeline-store";
 import { useEditor } from "@/editor/use-editor";
+import { usePropertiesStore } from "@/components/editor/panels/properties/stores/properties-store";
 import { useScrollPosition } from "@/timeline/hooks/use-scroll-position";
 import { useTimelinePlayhead } from "@/timeline/hooks/use-timeline-playhead";
 import { DragLine } from "./drag-line";
 import { invokeAction } from "@/actions";
+import {
+	BatchCommand,
+	DeleteElementsCommand,
+	UpdateElementsCommand,
+} from "@/commands";
 import { resolveTimelineElementIntersections } from "./selection-hit-testing";
 import { cn } from "@/utils/ui";
+import {
+	getLyricslopSectionRanges,
+	getLyricslopTrackLabel,
+	getVisibleTimelineTracks,
+	isLyricslopAudioTrack,
+	isLyricslopCueTrack,
+} from "@/timeline/lyricslop-lane";
+import { TICKS_PER_SECOND } from "@/wasm";
 
 const TRACKS_CONTAINER_MAX_HEIGHT = 800;
 const FALLBACK_CONTAINER_WIDTH = 1000;
 const TRACKS_CONTAINER_HEIGHT = { min: 0, max: TRACKS_CONTAINER_MAX_HEIGHT };
+const LYRIC_SECTION_RAIL_HEIGHT_PX = 34;
 const TRACK_ICONS: Record<TimelineTrack["type"], ReactNode> = {
 	video: <OcVideoIcon className="text-muted-foreground size-4 shrink-0" />,
 	text: (
@@ -128,11 +145,87 @@ export function Timeline() {
 		currentEditor.scenes.getActiveSceneOrNull(),
 	);
 	const tracks = useMemo<TimelineTrack[]>(
-		() =>
-			scene
-				? [...scene.tracks.overlay, scene.tracks.main, ...scene.tracks.audio]
-				: [],
+		() => getVisibleTimelineTracks({ scene }),
 		[scene],
+	);
+	const lyricSectionRanges = useMemo(
+		() => getLyricslopSectionRanges({ tracks }),
+		[tracks],
+	);
+	const lyricSectionRailHeight =
+		lyricSectionRanges.length > 0 ? LYRIC_SECTION_RAIL_HEIGHT_PX : 0;
+	const handleCutLyricSection = useCallback(
+		(section: ReturnType<typeof getLyricslopSectionRanges>[number]) => {
+			if (!scene) return;
+
+			const cueElements = scene.tracks.overlay.flatMap((track) =>
+				track.type === "text"
+					? track.elements
+							.filter(
+								(element) =>
+									element.lyricslop?.role === "cue" &&
+									element.lyricslop.instanceId === section.instanceId,
+							)
+							.map((element) => ({ track, element }))
+					: [],
+			);
+			const retainedCues = cueElements.filter(
+				({ element }) => element.lyricslop?.sectionId === section.sectionId,
+			);
+			if (retainedCues.length === 0) return;
+
+			const deletedCues = cueElements
+				.filter(
+					({ element }) => element.lyricslop?.sectionId !== section.sectionId,
+				)
+				.map(({ track, element }) => ({
+					trackId: track.id,
+					elementId: element.id,
+				}));
+			const sectionDuration = section.endTime - section.startTime;
+			const updates = retainedCues.map(({ track, element }) => ({
+				trackId: track.id,
+				elementId: element.id,
+				patch: { startTime: element.startTime - section.startTime },
+			}));
+
+			for (const track of scene.tracks.audio) {
+				for (const element of track.elements) {
+					if (
+						element.lyricslop?.role !== "audio" ||
+						element.lyricslop.instanceId !== section.instanceId
+					) {
+						continue;
+					}
+
+					const leadingTrim = Math.max(
+						0,
+						section.startTime - element.startTime,
+					);
+					const trailingTrim = Math.max(
+						0,
+						element.startTime + element.duration - section.endTime,
+					);
+					updates.push({
+						trackId: track.id,
+						elementId: element.id,
+						patch: {
+							startTime: 0,
+							duration: sectionDuration,
+							trimStart: element.trimStart + leadingTrim,
+							trimEnd: element.trimEnd + trailingTrim,
+						},
+					});
+				}
+			}
+
+			const commands = [new UpdateElementsCommand({ updates })];
+			if (deletedCues.length > 0) {
+				commands.push(new DeleteElementsCommand({ elements: deletedCues }));
+			}
+			editor.command.execute({ command: new BatchCommand(commands) });
+		},
+		[editor.command, scene],
 	);
 	const mainTrackId = scene?.tracks.main.id ?? null;
 	const seek = (time: MediaTime) => editor.playback.seek({ time });
@@ -302,12 +395,12 @@ export function Timeline() {
 
 	const { dragView, handleElementMouseDown, handleElementClick } =
 		useElementInteraction({
-		zoomLevel,
-		tracksContainerRef,
-		tracksScrollRef,
-		snappingEnabled,
-		onSnapPointChange: handleSnapPointChange,
-	});
+			zoomLevel,
+			tracksContainerRef,
+			tracksScrollRef,
+			snappingEnabled,
+			onSnapPointChange: handleSnapPointChange,
+		});
 	const isElementDragging = dragView.kind === "dragging";
 
 	const {
@@ -324,7 +417,6 @@ export function Timeline() {
 	const { handleRulerMouseDown: handlePlayheadRulerMouseDown } =
 		useTimelinePlayhead({
 			zoomLevel,
-			rulerRef,
 			rulerScrollRef,
 			tracksScrollRef,
 			playheadRef,
@@ -408,12 +500,7 @@ export function Timeline() {
 		currentSnapPoint !== null &&
 		(isElementDragging || bookmarkDragState.isDragging || isResizing);
 
-	const {
-		handleTracksMouseDown,
-		handleTracksClick,
-		handleRulerMouseDown,
-		handleRulerClick,
-	} = useTimelineSeek({
+	const { handleTracksMouseDown, handleTracksClick } = useTimelineSeek({
 		playheadRef,
 		trackLabelsRef,
 		rulerScrollRef,
@@ -449,15 +536,14 @@ export function Timeline() {
 					timelineHeaderHeight={timelineHeaderHeight}
 					hasHorizontalScrollbar={hasHorizontalScrollbar}
 					getTrackExpansionHeight={getTrackExpansionHeight}
+					sectionRailHeight={lyricSectionRailHeight}
 				/>
 
 				<div
 					className="relative isolate flex flex-1 flex-col overflow-hidden"
 					ref={tracksContainerRef}
 				>
-					<SelectionBox
-						bounds={selectionBox?.bounds ?? null}
-					/>
+					<SelectionBox bounds={selectionBox?.bounds ?? null} />
 					<DragLine
 						dropTarget={dropTarget}
 						tracks={tracks}
@@ -483,8 +569,6 @@ export function Timeline() {
 								rulerRef={rulerRef}
 								tracksScrollRef={rulerScrollRef}
 								handleWheel={handleWheel}
-								handleTimelineContentClick={handleRulerClick}
-								handleRulerTrackingMouseDown={handleRulerMouseDown}
 								handleRulerMouseDown={handlePlayheadRulerMouseDown}
 							/>
 							<TimelineBookmarksRow
@@ -493,8 +577,6 @@ export function Timeline() {
 								dragState={bookmarkDragState}
 								onBookmarkMouseDown={handleBookmarkMouseDown}
 								handleWheel={handleWheel}
-								handleTimelineContentClick={handleRulerClick}
-								handleRulerTrackingMouseDown={handleRulerMouseDown}
 								handleRulerMouseDown={handlePlayheadRulerMouseDown}
 							/>
 						</div>
@@ -512,6 +594,13 @@ export function Timeline() {
 							className="flex min-h-full flex-col"
 							style={{ width: `${dynamicTimelineWidth}px` }}
 						>
+							{lyricSectionRanges.length > 0 && (
+								<LyricSectionRail
+									sections={lyricSectionRanges}
+									zoomLevel={zoomLevel}
+									onCutSection={handleCutLyricSection}
+								/>
+							)}
 							{/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- spatial gesture surface (tracks container background); direct-target clicks here originate box-select or clear selection. Keyboard control is global timeline shortcuts. */}
 							<div
 								className="relative shrink-0"
@@ -575,7 +664,6 @@ export function Timeline() {
 					<TimelinePlayhead
 						zoomLevel={zoomLevel}
 						hasHorizontalScrollbar={hasHorizontalScrollbar}
-						rulerRef={rulerRef}
 						rulerScrollRef={rulerScrollRef}
 						tracksScrollRef={tracksScrollRef}
 						timelineRef={timelineRef}
@@ -603,20 +691,19 @@ function TrackLabelsPanel({
 	timelineHeaderHeight,
 	hasHorizontalScrollbar,
 	getTrackExpansionHeight,
+	sectionRailHeight,
 }: {
 	trackLabelsRef: React.RefObject<HTMLDivElement | null>;
 	trackLabelsScrollRef: React.RefObject<HTMLDivElement | null>;
 	timelineHeaderHeight: number;
 	hasHorizontalScrollbar: boolean;
 	getTrackExpansionHeight: (trackIndex: number) => number;
+	sectionRailHeight: number;
 }) {
 	const editor = useEditor();
 	const scene = useEditor((e) => e.scenes.getActiveSceneOrNull());
 	const tracks = useMemo<TimelineTrack[]>(
-		() =>
-			scene
-				? [...scene.tracks.overlay, scene.tracks.main, ...scene.tracks.audio]
-				: [],
+		() => getVisibleTimelineTracks({ scene }),
 		[scene],
 	);
 	const { selectedElements } = useElementSelection();
@@ -626,6 +713,7 @@ function TrackLabelsPanel({
 	);
 
 	const expandedElementIds = useTimelineStore((s) => s.expandedElementIds);
+	const openLyricslopStyle = usePropertiesStore((s) => s.openLyricslopStyle);
 	const trackExpandedRowsMap = useMemo(
 		() =>
 			tracks.map((track) =>
@@ -645,6 +733,12 @@ function TrackLabelsPanel({
 			/>
 			<div ref={trackLabelsRef} className="flex-1 overflow-hidden">
 				<div ref={trackLabelsScrollRef} className="size-full overflow-hidden">
+					{sectionRailHeight > 0 && (
+						<div
+							className="bg-muted/20 shrink-0 border-b"
+							style={{ height: `${sectionRailHeight}px` }}
+						/>
+					)}
 					{tracks.length > 0 && (
 						<div
 							className="flex flex-col"
@@ -652,7 +746,11 @@ function TrackLabelsPanel({
 						>
 							{tracks.map((track, index) => {
 								const expandedRows = trackExpandedRowsMap[index];
-								const baseHeight = getTrackHeight({ type: track.type });
+								const baseHeight = getTrackHeight({ type: track.type, track });
+								const lyricSongTrackLabel = getLyricslopTrackLabel({ track });
+								const lyricStyleInstanceId = isLyricslopCueTrack({ track })
+									? (track.elements[0]?.lyricslop?.instanceId ?? null)
+									: null;
 
 								return (
 									<div
@@ -667,9 +765,37 @@ function TrackLabelsPanel({
 										}}
 									>
 										<div
-											className="flex shrink-0 items-center justify-end gap-2 px-3"
+											className={cn(
+												"flex shrink-0 items-center justify-end gap-2 px-3",
+												lyricSongTrackLabel &&
+													"border-primary/70 border-l-2 bg-primary/5",
+											)}
 											style={{ height: `${baseHeight}px` }}
 										>
+											{lyricSongTrackLabel && (
+												<span className="text-primary mr-auto truncate text-[9px] font-medium tracking-wide uppercase">
+													{lyricSongTrackLabel}
+												</span>
+											)}
+											{lyricStyleInstanceId && (
+												<Button
+													aria-label="Open lyric style settings"
+													className="text-primary hover:text-primary size-6"
+													size="icon"
+													variant="ghost"
+													onClick={(event) => {
+														event.stopPropagation();
+														openLyricslopStyle({
+															instanceId: lyricStyleInstanceId,
+														});
+													}}
+												>
+													<HugeiconsIcon
+														icon={Settings01Icon}
+														className="size-3.5"
+													/>
+												</Button>
+											)}
 											{canTrackHaveAudio(track) && (
 												<TrackToggleIcon
 													isOff={track.muted}
@@ -720,6 +846,91 @@ function TrackLabelsPanel({
 	);
 }
 
+function formatSectionTimestamp({ time }: { time: MediaTime }): string {
+	const totalSeconds = Math.max(0, Math.floor(time / TICKS_PER_SECOND));
+	const minutes = Math.floor(totalSeconds / 60);
+	const seconds = totalSeconds % 60;
+	return `${minutes}:${seconds.toString().padStart(2, "0")}`;
+}
+
+function formatSectionDuration({
+	startTime,
+	endTime,
+}: {
+	startTime: MediaTime;
+	endTime: MediaTime;
+}): string {
+	const seconds = Math.max(
+		1,
+		Math.round((endTime - startTime) / TICKS_PER_SECOND),
+	);
+	return `${seconds}s`;
+}
+
+function LyricSectionRail({
+	sections,
+	zoomLevel,
+	onCutSection,
+}: {
+	sections: ReturnType<typeof getLyricslopSectionRanges>;
+	zoomLevel: number;
+	onCutSection: (
+		section: ReturnType<typeof getLyricslopSectionRanges>[number],
+	) => void;
+}) {
+	return (
+		<div
+			className="bg-muted/20 relative shrink-0 border-b"
+			style={{ height: `${LYRIC_SECTION_RAIL_HEIGHT_PX}px` }}
+			aria-label="Song sections"
+		>
+			{sections.map((section) => {
+				const left = timelineTimeToPixels({
+					time: section.startTime,
+					zoomLevel,
+				});
+				const width = Math.max(
+					2,
+					timelineTimeToPixels({
+						time: section.endTime - section.startTime,
+						zoomLevel,
+					}),
+				);
+				const label = `${section.name} (${formatSectionTimestamp({ time: section.startTime })} – ${formatSectionTimestamp({ time: section.endTime })} · ${formatSectionDuration({ startTime: section.startTime, endTime: section.endTime })})`;
+
+				return (
+					<div
+						key={section.id}
+						className="absolute top-1 bottom-1 flex min-w-0 items-center gap-2 overflow-hidden rounded-sm border px-3 text-[10px] font-semibold tracking-wide whitespace-nowrap"
+						style={{
+							left: `${left}px`,
+							width: `${width}px`,
+							borderColor: section.color,
+							backgroundColor: `color-mix(in srgb, ${section.color} 22%, transparent)`,
+							color: section.color,
+						}}
+						title={label}
+					>
+						<span className="min-w-0 truncate">{label}</span>
+						<Button
+							size="sm"
+							variant="outline"
+							className="ml-1 h-5 shrink-0 border-current bg-background/65 px-2 text-[9px] font-semibold hover:bg-background"
+							onMouseDown={(event) => event.stopPropagation()}
+							onClick={(event) => {
+								event.stopPropagation();
+								onCutSection(section);
+							}}
+						>
+							Cut {section.name}
+						</Button>
+					</div>
+				);
+			})}
+		</div>
+	);
+}
+
 function TimelineTrackRows({
 	mainTrackId,
 	zoomLevel,
@@ -754,10 +965,7 @@ function TimelineTrackRows({
 	const timeline = useEditor((e) => e.timeline);
 	const scene = useEditor((e) => e.scenes.getActiveSceneOrNull());
 	const tracks = useMemo<TimelineTrack[]>(
-		() =>
-			scene
-				? [...scene.tracks.overlay, scene.tracks.main, ...scene.tracks.audio]
-				: [],
+		() => getVisibleTimelineTracks({ scene }),
 		[scene],
 	);
 	const { selectedElements } = useElementSelection();
@@ -780,8 +988,8 @@ function TimelineTrackRows({
 	const draggingElementIds = useMemo(
 		() =>
 			dragView.kind === "dragging"
-			? dragView.memberTimeOffsets
-			: (null as ReadonlyMap<string, MediaTime> | null),
+				? dragView.memberTimeOffsets
+				: (null as ReadonlyMap<string, MediaTime> | null),
 		[dragView],
 	);
 	const sortedTracks = useMemo(() => {
@@ -810,11 +1018,14 @@ function TimelineTrackRows({
 						<div
 							className={cn(
 								"absolute right-0 left-0 transition-colors",
+								(isLyricslopCueTrack({ track }) ||
+									isLyricslopAudioTrack({ track })) &&
+									"border-primary/45 border-l-2 bg-primary/[0.035]",
 								tracksWithSelection.has(track.id) && SELECTED_TRACK_ROW_CLASS,
 							)}
 							style={{
 								top: `${TIMELINE_CONTENT_TOP_PADDING_PX + getCumulativeHeightBefore({ tracks, trackIndex: index, getExtraHeight: getTrackExpansionHeight })}px`,
-								height: `${getTrackHeight({ type: track.type }) + getTrackExpansionHeight(index)}px`,
+								height: `${getTrackHeight({ type: track.type, track }) + getTrackExpansionHeight(index)}px`,
 							}}
 						>
 							<TimelineTrackContent

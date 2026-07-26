@@ -36,12 +36,37 @@ Open [http://127.0.0.1:43128/projects](http://127.0.0.1:43128/projects).
 Create a project, author the edit, then use **Template mode** in the editor
 header to define the swap slot and download the manifest.
 
+### Lyric Song workflow (current v1)
+
+The Studio is the only authoring surface. Import an MP3 as **Song with lyric
+captions**. ElevenLabs Scribe creates the first text draft; the artist then
+corrects lines and marks whole-line sections such as Hook or Verse in the
+Lyric editor.
+
+Insert the complete song into the Studio timeline. It becomes one linked asset
+with a lyrics cue lane and a song-audio lane:
+
+1. The full song stays visible; labelled sections are colour-coded above and
+   around their word clips.
+2. **Cut Hook 1** (or any section) keeps only that song range, trims the linked
+   audio, removes outer lyric cues and rebases the result to `0:00`.
+3. Set typography, word/line display, letter case and punctuation once from
+   the Lyrics settings. The visual output changes without modifying artist text
+   or cue timing.
+4. Build the visual edit around the isolated range, select one footage clip in
+   **Template mode**, then lock and export the template manifest.
+
+Song library data, projects and artist media are browser-local and never
+committed. The ElevenLabs key stays server-side in the macOS Keychain entry
+`lyricslop.elevenlabs` / account `nico`.
+
 ## Status and next boundary
 
-The editor and manifest boundary are working. The next implementation stage is
-a constrained compiler from the exported manifest to the existing Lyricslop
-Remotion render pipeline. It must reject unsupported OpenCut primitives rather
-than silently producing a visually different render.
+The Studio-to-manifest boundary is working. The next implementation stage is a
+constrained Remotion compiler that consumes the exported manifest, renders the
+lyric cues and replaces only the declared footage slot. It must reject
+unsupported OpenCut primitives rather than silently producing a visually
+different render.
 
 This fork retains OpenCut's MIT license. See [LICENSE](LICENSE) and the
 upstream project attribution below.
@@ -67,7 +92,7 @@ Thanks to [Vercel](https://vercel.com?utm_source=github-opencut&utm_campaign=oss
 ## Why?
 
 - **Privacy**: Your videos stay on your device
-- **Free features**: Most basic CapCut features are now paywalled 
+- **Free features**: Most basic CapCut features are now paywalled
 - **Simple**: People want editors that are easy to use - CapCut proved that
 
 ## Project Structure

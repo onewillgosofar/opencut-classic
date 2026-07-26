@@ -14,6 +14,7 @@ export interface LyricslopTemplateState {
 	status: "draft" | "locked";
 	version: number;
 	footageSlot: FootageSlot | null;
+	lyricsTrackId?: string;
 }
 
 export interface LyricslopTemplateManifest {

@@ -12,12 +12,18 @@ replace only that slot with new stock footage.
 
 ## Current flow
 
-1. Create a local project and import the chosen song, footage and visual assets.
-2. Build the exact vertical lyric edit in the normal OpenCut timeline.
-3. Select one video clip, open **Template mode**, and assign it as the main
+1. Import a song as **Song with lyric captions**, review its artist lines and
+   sections, then insert the full linked lyric-song asset into the timeline.
+2. Use a section rail action such as **Cut Hook 1** to retain exactly the audio
+   and word-cue range that should become the promo template. The result starts
+   at `0:00`; other lyric cues are removed while unrelated footage remains.
+3. Build the exact vertical lyric edit in the normal Studio timeline. Lyrics
+   settings apply typography, display grouping, letter case and punctuation to
+   all retained word cues.
+4. Select one video clip, open **Template mode**, and assign it as the main
    footage slot.
-4. Name the template and use **Lock & export manifest**.
-5. Keep the downloaded `*.lyricslop.json` beside the artist's local media. It
+5. Name the template and use **Lock & export manifest**.
+6. Keep the downloaded `*.lyricslop.json` beside the artist's local media. It
    is an immutable version for the upcoming compiler.
 
 ## Manifest boundary
@@ -26,6 +32,10 @@ The schema is defined in `apps/web/src/lyricslop/template/contracts.ts`.
 `createTemplateManifest()` deliberately serializes project data without live
 audio buffers. The manifest records only stable project data and element IDs;
 it does not embed artist media or absolute local file paths.
+
+This includes the isolated audio trim, all individual lyric cues and their
+`lyricslop` display/style metadata. The manifest is therefore the exact input
+for a future Remotion composition; it is not itself a rendered video.
 
 ## Renderer compatibility rule
 

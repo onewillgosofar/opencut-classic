@@ -49,6 +49,7 @@ import { OcRippleIcon } from "@/components/icons";
 import { GraphEditorPopover } from "./graph-editor/popover";
 import { PopoverTrigger } from "@/components/ui/popover";
 import { useGraphEditorController } from "./graph-editor/use-controller";
+import { Redo2, Undo2 } from "lucide-react";
 
 export function TimelineToolbar({
 	zoomLevel,
@@ -142,6 +143,20 @@ function ToolbarLeftSection() {
 	return (
 		<div className="flex items-center gap-1">
 			<TooltipProvider delayDuration={500}>
+				<ToolbarButton
+					icon={<Undo2 className="size-4" />}
+					tooltip="Undo (⌘Z)"
+					onClick={({ event }) => handleAction({ action: "undo", event })}
+				/>
+
+				<ToolbarButton
+					icon={<Redo2 className="size-4" />}
+					tooltip="Redo (⌘⇧Z)"
+					onClick={({ event }) => handleAction({ action: "redo", event })}
+				/>
+
+				<div className="bg-border mx-1 h-6 w-px" />
+
 				<ToolbarButton
 					icon={<HugeiconsIcon icon={ScissorIcon} />}
 					tooltip="Split element"
@@ -347,6 +362,7 @@ function ToolbarButton({
 }) {
 	const button = (
 		<Button
+			aria-label={tooltip}
 			variant={isActive ? "secondary" : "text"}
 			size="icon"
 			disabled={disabled}

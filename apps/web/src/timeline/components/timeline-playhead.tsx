@@ -24,7 +24,6 @@ import { TIMELINE_LAYERS } from "./layers";
 interface TimelinePlayheadProps {
 	zoomLevel: number;
 	hasHorizontalScrollbar: boolean;
-	rulerRef: React.RefObject<HTMLDivElement | null>;
 	rulerScrollRef: React.RefObject<HTMLDivElement | null>;
 	tracksScrollRef: React.RefObject<HTMLDivElement | null>;
 	timelineRef: React.RefObject<HTMLDivElement | null>;
@@ -35,7 +34,6 @@ interface TimelinePlayheadProps {
 export function TimelinePlayhead({
 	zoomLevel,
 	hasHorizontalScrollbar,
-	rulerRef,
 	rulerScrollRef,
 	tracksScrollRef,
 	timelineRef,
@@ -49,19 +47,19 @@ export function TimelinePlayhead({
 
 	const { handlePlayheadMouseDown } = useTimelinePlayhead({
 		zoomLevel,
-		rulerRef,
 		rulerScrollRef,
 		tracksScrollRef,
 		playheadRef,
 	});
-	const { height: timelineHeight } = useContainerSize({ containerRef: timelineRef });
+	const { height: timelineHeight } = useContainerSize({
+		containerRef: timelineRef,
+	});
 	const { height: tracksHeight } = useContainerSize({
 		containerRef: tracksScrollRef,
 	});
 	const { scrollLeft } = useScrollPosition({ scrollRef: tracksScrollRef });
 
-	const timelineContainerHeight =
-		timelineHeight || tracksHeight || 400;
+	const timelineContainerHeight = timelineHeight || tracksHeight || 400;
 	const totalHeight = Math.max(
 		0,
 		timelineContainerHeight -
@@ -84,9 +82,7 @@ export function TimelinePlayhead({
 		event.preventDefault();
 		const fps = editor.project.getActive().settings.fps;
 		const ticksPerFrame = mediaTime({
-			ticks: Math.round(
-				(TICKS_PER_SECOND * fps.denominator) / fps.numerator,
-			),
+			ticks: Math.round((TICKS_PER_SECOND * fps.denominator) / fps.numerator),
 		});
 		const direction = event.key === "ArrowRight" ? 1 : -1;
 		const now = editor.playback.getCurrentTime();

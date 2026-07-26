@@ -64,8 +64,6 @@ interface TimelineBookmarksRowProps {
 		bookmark: Bookmark;
 	}) => void;
 	handleWheel: (event: React.WheelEvent) => void;
-	handleTimelineContentClick: (event: React.MouseEvent) => void;
-	handleRulerTrackingMouseDown: (event: React.MouseEvent) => void;
 	handleRulerMouseDown: (event: React.MouseEvent) => void;
 }
 
@@ -75,8 +73,6 @@ export function TimelineBookmarksRow({
 	dragState,
 	onBookmarkMouseDown,
 	handleWheel,
-	handleTimelineContentClick,
-	handleRulerTrackingMouseDown,
 	handleRulerMouseDown,
 }: TimelineBookmarksRowProps) {
 	const bookmarks = useEditor((e) => e.scenes.getActiveScene().bookmarks);
@@ -95,14 +91,8 @@ export function TimelineBookmarksRow({
 				aria-label="Timeline ruler"
 				type="button"
 				onWheel={handleWheel}
-				onClick={(event) => {
-					if (!event.currentTarget.contains(event.target as Node)) return;
-					handleTimelineContentClick(event);
-				}}
 				onMouseDown={(event) => {
-					if (!event.currentTarget.contains(event.target as Node)) return;
 					handleRulerMouseDown(event);
-					handleRulerTrackingMouseDown(event);
 				}}
 			>
 				{bookmarks.map((bookmark) => (

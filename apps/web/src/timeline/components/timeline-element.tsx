@@ -24,6 +24,7 @@ import {
 } from "@/timeline";
 import { getTrackHeight } from "./track-layout";
 import { getTimelineElementClassName, TIMELINE_TRACK_THEME } from "./theme";
+import { getLyricslopSectionColor } from "@/timeline/lyricslop-lane";
 import {
 	ContextMenu,
 	ContextMenuContent,
@@ -47,7 +48,10 @@ import {
 	getSourceAudioActionLabel,
 	isSourceAudioSeparated,
 } from "@/timeline/audio-separation";
-import { buildWaveformGainSamples, isElementMuted } from "@/timeline/audio-state";
+import {
+	buildWaveformGainSamples,
+	isElementMuted,
+} from "@/timeline/audio-state";
 import { getTimelinePixelsPerSecond } from "@/timeline";
 import { buildWaveformSourceKey } from "@/media/waveform-summary";
 import { addMediaTime, type MediaTime, TICKS_PER_SECOND } from "@/wasm";
@@ -348,7 +352,7 @@ export function TimelineElement({
 		element.type === "video" && isSourceAudioSeparated({ element });
 	const hasKeyframes = elementKeyframes.length > 0;
 	const expansionHeight = getExpansionHeight({ rows: expandedRows });
-	const baseTrackHeight = getTrackHeight({ type: track.type });
+	const baseTrackHeight = getTrackHeight({ type: track.type, track });
 
 	const expandedContent =
 		isExpanded && expandedRows.length > 0 ? (
@@ -551,9 +555,15 @@ function ElementInner({
 	const isReducedOpacity =
 		(canElementBeHidden(visibleElement) && visibleElement.hidden) ||
 		isDropTarget;
+	const lyricSectionColor = getLyricslopSectionColor({
+		track,
+		sectionId: visibleElement.lyricslop?.sectionId,
+		instanceId: visibleElement.lyricslop?.instanceId,
+		fallbackColor: visibleElement.lyricslop?.sectionColor,
+	});
 	return (
 		<div
-			className="absolute top-0 bottom-0"
+			className="group/element absolute top-0 bottom-0"
 			style={{
 				left: `${ELEMENT_RING_WIDTH_PX}px`,
 				right: `${ELEMENT_RING_WIDTH_PX}px`,
@@ -592,7 +602,12 @@ function ElementInner({
 								}),
 								isReducedOpacity && "opacity-50",
 							)}
-							style={{ height: `${baseTrackHeight}px` }}
+							style={{
+								height: `${baseTrackHeight}px`,
+								...(lyricSectionColor
+									? { backgroundColor: lyricSectionColor, color: "white" }
+									: {}),
+							}}
 						>
 							<div className="flex flex-1 min-h-0 h-full items-center overflow-hidden">
 								<ElementContent element={visibleElement} track={track} />
@@ -603,7 +618,7 @@ function ElementInner({
 				</div>
 			</div>
 
-			{isSelected && (
+			{(isSelected || element.lyricslop?.role === "cue") && (
 				<>
 					<ResizeHandle
 						side="left"
@@ -640,12 +655,15 @@ function ResizeHandle({
 	}) => void;
 }) {
 	const isLeft = side === "left";
+	const isLyricCue = element.lyricslop?.role === "cue";
 	return (
 		<button
 			type="button"
 			className={cn(
-				"absolute top-0 bottom-0 w-2",
+				"absolute top-0 bottom-0 z-20 w-2",
 				isLeft ? "-left-1 cursor-w-resize" : "-right-1 cursor-e-resize",
+				isLyricCue &&
+					"bg-background/65 hover:bg-primary focus-visible:bg-primary",
 			)}
 			onMouseDown={(event) => onResizeStart({ event, element, track, side })}
 			onClick={(event) => event.stopPropagation()}
@@ -909,7 +927,9 @@ function TextElementContent({
 	return (
 		<div className="flex size-full items-center justify-start pl-2">
 			<span className="truncate text-xs text-white">
-				{typeof element.params.content === "string" ? element.params.content : ""}
+				{typeof element.params.content === "string"
+					? element.params.content
+					: ""}
 			</span>
 		</div>
 	);
@@ -1020,7 +1040,9 @@ function AudioElementContent({
 		return (
 			<div className="group/audio relative size-full">
 				<MediaElementHeader name={mediaLabel} hasFade={false} />
-				<div className="absolute inset-x-0 top-5 bottom-0 overflow-hidden">
+				<div
+					className={cn("absolute inset-x-0 bottom-0 top-5 overflow-hidden")}
+				>
 					<AudioWaveform
 						sourceKey={sourceKey}
 						sourceFile={sourceFile}
@@ -1031,7 +1053,10 @@ function AudioElementContent({
 						clipDurationSec={element.duration / TICKS_PER_SECOND}
 						retime={element.retime}
 						sourceStartSec={element.trimStart / TICKS_PER_SECOND}
-						color={TIMELINE_TRACK_THEME.audio.waveformColor}
+						color={
+							element.lyricslop?.sectionColor ??
+							TIMELINE_TRACK_THEME.audio.waveformColor
+						}
 					/>
 					<AudioVolumeLine element={element} trackId={trackId} />
 				</div>
@@ -1104,7 +1129,7 @@ function TiledMediaContent({
 		);
 	}
 
-	const trackHeight = getTrackHeight({ type: track.type });
+	const trackHeight = getTrackHeight({ type: track.type, track });
 	const tileWidth = trackHeight * THUMBNAIL_ASPECT_RATIO;
 
 	return (

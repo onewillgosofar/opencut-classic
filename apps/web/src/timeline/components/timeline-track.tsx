@@ -6,6 +6,11 @@ import type { TimelineTrack } from "@/timeline";
 import type { TimelineElement as TimelineElementType } from "@/timeline";
 import { TIMELINE_LAYERS } from "./layers";
 import type { ElementDragView } from "@/timeline";
+import {
+	getLyricslopSectionRanges,
+	isLyricslopCueTrack,
+} from "@/timeline/lyricslop-lane";
+import { timelineTimeToPixels } from "@/timeline/pixel-utils";
 
 interface TimelineTrackContentProps {
 	track: TimelineTrack;
@@ -77,6 +82,9 @@ export function TimelineTrackContent({
 					onTrackMouseDown?.(event);
 				}}
 			>
+				{isLyricslopCueTrack({ track }) && (
+					<LyricSectionBackdrops track={track} zoomLevel={zoomLevel} />
+				)}
 				{track.elements.length === 0 ? (
 					<div className="text-muted-foreground border-muted/30 pointer-events-none flex size-full items-center justify-center rounded-sm border-2 border-dashed text-xs" />
 				) : (
@@ -109,6 +117,48 @@ export function TimelineTrackContent({
 					})
 				)}
 			</div>
+		</div>
+	);
+}
+
+function LyricSectionBackdrops({
+	track,
+	zoomLevel,
+}: {
+	track: TimelineTrack;
+	zoomLevel: number;
+}) {
+	const sections = getLyricslopSectionRanges({ tracks: [track] });
+	if (sections.length === 0) return null;
+
+	return (
+		<div className="pointer-events-none absolute inset-0" aria-hidden>
+			{sections.map((section) => {
+				const left = timelineTimeToPixels({
+					time: section.startTime,
+					zoomLevel,
+				});
+				const width = Math.max(
+					2,
+					timelineTimeToPixels({
+						time: section.endTime - section.startTime,
+						zoomLevel,
+					}),
+				);
+
+				return (
+					<div
+						key={section.id}
+						className="absolute top-1 bottom-1 rounded-sm border"
+						style={{
+							left: `${left}px`,
+							width: `${width}px`,
+							borderColor: section.color,
+							backgroundColor: `color-mix(in srgb, ${section.color} 11%, transparent)`,
+						}}
+					/>
+				);
+			})}
 		</div>
 	);
 }

@@ -11,12 +11,12 @@ import {
 	TextIcon,
 	Settings01Icon,
 	SlidersHorizontalIcon,
-	ColorsIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 
 export const TAB_KEYS = [
 	"media",
+	"lyricSongs",
 	"sounds",
 	"text",
 	"stickers",
@@ -29,16 +29,22 @@ export const TAB_KEYS = [
 
 export type Tab = (typeof TAB_KEYS)[number];
 
-const createHugeiconsIcon =
-	({ icon }: { icon: IconSvgElement }) =>
-	({ className }: { className?: string }) => (
+const createHugeiconsIcon = ({ icon }: { icon: IconSvgElement }) => {
+	const AssetsPanelIcon = ({ className }: { className?: string }) => (
 		<HugeiconsIcon icon={icon} className={className} />
 	);
+	AssetsPanelIcon.displayName = "AssetsPanelIcon";
+	return AssetsPanelIcon;
+};
 
 export const tabs = {
 	media: {
 		icon: createHugeiconsIcon({ icon: Folder03Icon }),
 		label: "Media",
+	},
+	lyricSongs: {
+		icon: createHugeiconsIcon({ icon: ClosedCaptionIcon }),
+		label: "Lyric songs",
 	},
 	sounds: {
 		icon: createHugeiconsIcon({ icon: HeadphonesIcon }),
@@ -87,6 +93,9 @@ interface AssetsPanelStore {
 	highlightMediaId: string | null;
 	requestRevealMedia: (mediaId: string) => void;
 	clearHighlight: () => void;
+	requestedLyricSongEditorId: string | null;
+	requestLyricSongEditor: (songId: string) => void;
+	clearRequestedLyricSongEditor: () => void;
 
 	/* Media */
 	mediaViewMode: MediaViewMode;
@@ -105,6 +114,11 @@ export const useAssetsPanelStore = create<AssetsPanelStore>()(
 			requestRevealMedia: (mediaId) =>
 				set({ activeTab: "media", highlightMediaId: mediaId }),
 			clearHighlight: () => set({ highlightMediaId: null }),
+			requestedLyricSongEditorId: null,
+			requestLyricSongEditor: (songId) =>
+				set({ activeTab: "lyricSongs", requestedLyricSongEditorId: songId }),
+			clearRequestedLyricSongEditor: () =>
+				set({ requestedLyricSongEditorId: null }),
 			mediaViewMode: "grid",
 			setMediaViewMode: (mode) => set({ mediaViewMode: mode }),
 			mediaSortBy: "name",

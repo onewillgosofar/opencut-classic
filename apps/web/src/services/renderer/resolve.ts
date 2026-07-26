@@ -205,7 +205,9 @@ async function resolveVideoNode({
 	const frame = await videoCache.getFrameAt({
 		mediaId: node.params.mediaId,
 		file: node.params.file,
-		time: mediaTimeToSeconds({ time: roundMediaTime({ time: sourceTimeTicks }) }),
+		time: mediaTimeToSeconds({
+			time: roundMediaTime({ time: sourceTimeTicks }),
+		}),
 	});
 	if (!frame) {
 		return null;
@@ -359,6 +361,14 @@ function resolveTextNode({
 			propertyPath: "background.color",
 			localTime,
 		}),
+		outlineColor:
+			typeof node.params.params.outlineColor === "string"
+				? node.params.params.outlineColor
+				: "#000000",
+		outlineWidth:
+			typeof node.params.params.outlineWidth === "number"
+				? Math.max(0, node.params.params.outlineWidth)
+				: 0,
 		effectPasses: resolveEffectPassGroups({
 			effects: node.params.effects,
 			animations: node.params.animations,
@@ -426,7 +436,9 @@ async function resolveBackdropSource({
 		const frame = await videoCache.getFrameAt({
 			mediaId: node.params.mediaId,
 			file: node.params.file,
-			time: mediaTimeToSeconds({ time: roundMediaTime({ time: sourceTimeTicks }) }),
+			time: mediaTimeToSeconds({
+				time: roundMediaTime({ time: sourceTimeTicks }),
+			}),
 		});
 		if (!frame) {
 			return null;

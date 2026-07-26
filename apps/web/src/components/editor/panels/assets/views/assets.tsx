@@ -6,6 +6,15 @@ import { PanelView } from "@/components/editor/panels/assets/views/base-panel";
 import { MediaDragOverlay } from "@/components/editor/panels/assets/drag-overlay";
 import { DraggableItem } from "@/components/editor/panels/assets/draggable-item";
 import { Button } from "@/components/ui/button";
+import {
+	Dialog,
+	DialogBody,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+} from "@/components/ui/dialog";
 import { toast } from "sonner";
 import {
 	ContextMenu,
@@ -39,6 +48,8 @@ import {
 	useSelectionScope,
 } from "@/selection";
 import { buildElementFromMedia } from "@/timeline/element-utils";
+import { transcribeLyricSong } from "@/lyricslop/song-library/transcribe";
+import { saveLyricSong } from "@/lyricslop/song-library/storage";
 import {
 	type MediaSortKey,
 	type MediaSortOrder,
@@ -76,6 +87,9 @@ export function MediaView() {
 
 	const [isProcessing, setIsProcessing] = useState(false);
 	const [progress, setProgress] = useState(0);
+	const [pendingAudioFiles, setPendingAudioFiles] = useState<File[] | null>(
+		null,
+	);
 
 	const processFiles = async ({ files }: { files: File[] }) => {
 		if (!files || files.length === 0) return;
@@ -115,11 +129,45 @@ export function MediaView() {
 		}
 	};
 
+	const importAsLyricSongs = async ({ files }: { files: File[] }) => {
+		if (!activeProject) return;
+		setIsProcessing(true);
+		try {
+			for (const file of files) {
+				const [processed] = await processMediaAssets({ files: [file] });
+				if (!processed || processed.type !== "audio")
+					throw new Error("That file is not a usable audio file.");
+				const song = await transcribeLyricSong({
+					file,
+					durationMs: Math.round((processed.duration ?? 0) * 1000),
+				});
+				await saveLyricSong(song);
+			}
+			toast.success(
+				"Lyrics scanned. Open Lyric songs to review, label sections and add the full song.",
+			);
+			useAssetsPanelStore.getState().setActiveTab("lyricSongs");
+		} catch (error) {
+			toast.error(
+				error instanceof Error ? error.message : "Lyric scan failed.",
+			);
+		} finally {
+			setIsProcessing(false);
+		}
+	};
+
+	const handleFilesSelected = (files: File[]) => {
+		const audioFiles = files.filter((file) => file.type.startsWith("audio/"));
+		const otherFiles = files.filter((file) => !file.type.startsWith("audio/"));
+		if (otherFiles.length > 0) void processFiles({ files: otherFiles });
+		if (audioFiles.length > 0) setPendingAudioFiles(audioFiles);
+	};
+
 	const { isDragOver, dragProps, openFilePicker, fileInputProps } =
 		useFileUpload({
 			accept: "image/*,video/*,audio/*",
 			multiple: true,
-			onFilesSelected: (files) => processFiles({ files }),
+			onFilesSelected: handleFilesSelected,
 		});
 
 	const handleRemove = ({
@@ -231,6 +279,59 @@ export function MediaView() {
 					</SelectableSurface>
 				)}
 			</PanelView>
+			<Dialog
+				open={pendingAudioFiles !== null}
+				onOpenChange={(open) => {
+					if (!open) setPendingAudioFiles(null);
+				}}
+			>
+				<DialogContent>
+					<DialogHeader>
+						<DialogTitle>Import this song</DialogTitle>
+						<DialogDescription>
+							Choose whether this MP3 stays a normal audio asset or becomes a
+							reusable lyric song with ElevenLabs-synced captions.
+						</DialogDescription>
+					</DialogHeader>
+					<DialogBody>
+						<div className="rounded-md border p-3 text-sm">
+							<span className="font-medium">Lyric captions</span>
+							<p className="mt-1 text-muted-foreground">
+								Scans the full song once, lets you correct lines and mark Hook /
+								Verse / Bridge, then adds linked audio and lyrics to the
+								timeline.
+							</p>
+						</div>
+					</DialogBody>
+					<DialogFooter>
+						<Button
+							variant="outline"
+							onClick={() => setPendingAudioFiles(null)}
+						>
+							Cancel
+						</Button>
+						<Button
+							variant="secondary"
+							onClick={() => {
+								const files = pendingAudioFiles;
+								setPendingAudioFiles(null);
+								if (files) void processFiles({ files });
+							}}
+						>
+							Import as audio
+						</Button>
+						<Button
+							onClick={() => {
+								const files = pendingAudioFiles;
+								setPendingAudioFiles(null);
+								if (files) void importAsLyricSongs({ files });
+							}}
+						>
+							Import with lyric captions
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
 		</>
 	);
 }

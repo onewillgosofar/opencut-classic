@@ -1,4 +1,9 @@
-# Implementation plan: lyric timeline editor
+# Superseded implementation plan: lyric timeline editor
+
+> Superseded by the artist-authored two-step flow in
+> [`lyricslop-lyric-timeline-editor.md`](./lyricslop-lyric-timeline-editor.md).
+> This historical plan describes the discarded AI-first whole-song review UI,
+> including caption grouping and preview trimming, and must not guide new work.
 
 ## Scope and design authority
 

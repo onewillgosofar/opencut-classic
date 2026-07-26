@@ -44,7 +44,6 @@ export interface PlayheadConfig {
 	getActiveProjectFps: () => FrameRate | null;
 	isShiftHeld: () => boolean;
 	getIsPlaying: () => boolean;
-	getRulerEl: () => HTMLDivElement | null;
 	getRulerScrollEl: () => HTMLDivElement | null;
 	getTracksScrollEl: () => HTMLDivElement | null;
 	getPlayheadEl: () => HTMLDivElement | null;
@@ -67,21 +66,28 @@ export interface PlayheadConfigRef {
 
 function pixelToTime({
 	clientX,
-	rulerEl,
+	rulerScrollEl,
 	zoomLevel,
 	duration,
 }: {
 	clientX: number;
-	rulerEl: HTMLDivElement;
+	rulerScrollEl: HTMLDivElement;
 	zoomLevel: number;
 	duration: MediaTime;
 }): MediaTime {
-	const rulerRect = rulerEl.getBoundingClientRect();
+	const rulerRect = rulerScrollEl.getBoundingClientRect();
 	const contentWidth = timelineTimeToPixels({ time: duration, zoomLevel });
-	const clampedX = Math.max(
-		0,
-		Math.min(contentWidth, clientX - rulerRect.left),
-	);
+	// The ruler content is translated by horizontal scrolling. Convert from the
+	// visible viewport point, then add its scroll offset. The Studio applies a
+	// CSS zoom, so DOM rects are scaled while scrollLeft remains in layout pixels.
+	const viewportScale =
+		rulerScrollEl.clientWidth > 0
+			? rulerRect.width / rulerScrollEl.clientWidth
+			: 1;
+	const contentX =
+		(clientX - rulerRect.left) / Math.max(viewportScale, Number.EPSILON) +
+		rulerScrollEl.scrollLeft;
+	const clampedX = Math.max(0, Math.min(contentWidth, contentX));
 	const seconds = Math.max(
 		0,
 		Math.min(
@@ -236,8 +242,8 @@ export class PlayheadController {
 		event: MouseEvent | ReactMouseEvent;
 		isElementSnappingEnabled: boolean;
 	}): void {
-		const ruler = this.config.getRulerEl();
-		if (!ruler) return;
+		const rulerScrollEl = this.config.getRulerScrollEl();
+		if (!rulerScrollEl) return;
 
 		const fps = this.config.getActiveProjectFps();
 		if (!fps) return;
@@ -245,7 +251,7 @@ export class PlayheadController {
 		const { zoomLevel, duration } = this.config;
 		const rawTime = pixelToTime({
 			clientX: event.clientX,
-			rulerEl: ruler,
+			rulerScrollEl,
 			zoomLevel,
 			duration,
 		});

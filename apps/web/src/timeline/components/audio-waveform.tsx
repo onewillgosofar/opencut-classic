@@ -12,7 +12,6 @@ import {
 import type { RetimeConfig } from "@/timeline";
 import { getBarFractionFromOutputAmplitude } from "@/timeline/audio-display";
 import { waveformCache } from "@/services/waveform-cache/service";
-import { findScrollParent } from "@/utils/browser";
 import { cn } from "@/utils/ui";
 
 const BAR_WIDTH = 1;
@@ -82,7 +81,6 @@ export function AudioWaveform({
 		color,
 		burnColor,
 	});
-	const scrollParentRef = useRef<HTMLElement | null>(null);
 	const heightRef = useRef<number>(0);
 	const lastRenderSignatureRef = useRef<string | null>(null);
 
@@ -118,28 +116,12 @@ export function AudioWaveform({
 			return;
 		}
 
-		const scrollParent = scrollParentRef.current;
-
-		let clipLeft: number;
-		let clipRight: number;
-
-		if (scrollParent) {
-			const parentRect = scrollParent.getBoundingClientRect();
-			clipLeft = Math.max(0, parentRect.left - containerRect.left);
-			clipRight = Math.min(elementWidth, parentRect.right - containerRect.left);
-		} else {
-			clipLeft = Math.max(0, -containerRect.left);
-			clipRight = Math.min(
-				elementWidth,
-				window.innerWidth - containerRect.left,
-			);
-		}
-
-		const visibleWidth = clipRight - clipLeft;
-		if (visibleWidth <= 0) {
-			clearCanvas();
-			return;
-		}
+		// Draw the complete clip, not only the current viewport. The timeline moves
+		// this canvas during horizontal scrolling, so the waveform cannot vanish as
+		// the scroll container changes its visible bounds.
+		const clipLeft = 0;
+		const clipRight = elementWidth;
+		const visibleWidth = elementWidth;
 
 		const {
 			gainSamples: gainSamplesValue,
@@ -153,7 +135,12 @@ export function AudioWaveform({
 		const dpr = window.devicePixelRatio || 1;
 		const canvasW = Math.max(1, Math.ceil(visibleWidth * dpr));
 		const canvasH = Math.max(1, Math.round(height * dpr));
-		const barCount = Math.max(1, Math.floor(visibleWidth / BAR_STEP));
+		const barCount = Math.max(
+			1,
+			Math.min(8000, Math.floor(visibleWidth / BAR_STEP)),
+		);
+		const barStepPx = visibleWidth / barCount;
+		const barWidthPx = Math.min(BAR_WIDTH, barStepPx);
 		const renderSignature = JSON.stringify({
 			elementWidth,
 			clipLeft,
@@ -162,6 +149,7 @@ export function AudioWaveform({
 			canvasW,
 			canvasH,
 			barCount,
+			barStepPx,
 			dpr,
 			clipDurationSec: clipDurationSecValue,
 			sourceStartSec: sourceStartSecValue,
@@ -184,7 +172,7 @@ export function AudioWaveform({
 		canvas.height = canvasH;
 		canvas.style.width = `${visibleWidth}px`;
 		canvas.style.height = `${height}px`;
-		canvas.style.left = `${clipLeft}px`;
+		canvas.style.left = "0px";
 
 		const backingScaleX = dpr;
 		const backingScaleY = canvasH / height;
@@ -199,7 +187,7 @@ export function AudioWaveform({
 			retime: retimeValue,
 			sampleRate: summary.sampleRate,
 			maxSampleExclusive: summary.totalSamples,
-			barStepPx: BAR_STEP,
+			barStepPx,
 		});
 		const amplitudes = sampleSourceWaveformSummary({
 			summary,
@@ -217,7 +205,7 @@ export function AudioWaveform({
 		const clipBottom = canvasH;
 
 		for (let i = 0; i < barCount; i++) {
-			const barCenterPx = clipLeft + i * BAR_STEP + BAR_WIDTH * 0.5;
+			const barCenterPx = clipLeft + i * barStepPx + barWidthPx * 0.5;
 			const clipCenterSec = Math.max(
 				0,
 				Math.min(clipDurationSecValue, barCenterPx / pixelsPerSecondValue),
@@ -238,8 +226,8 @@ export function AudioWaveform({
 				continue;
 			}
 
-			const barLeft = i * BAR_STEP;
-			const barRight = barLeft + BAR_WIDTH;
+			const barLeft = i * barStepPx;
+			const barRight = barLeft + barWidthPx;
 			const deviceLeft = Math.round(barLeft * backingScaleX);
 			const deviceRight = Math.max(
 				deviceLeft + 1,
@@ -257,7 +245,7 @@ export function AudioWaveform({
 			);
 
 			if (outputAmplitude > 1) {
-				const burnHeight = Math.max(1, Math.round(BAR_WIDTH * backingScaleY));
+				const burnHeight = Math.max(1, Math.round(barWidthPx * backingScaleY));
 				ctx.fillStyle = burnColorValue;
 				ctx.fillRect(
 					deviceLeft,
@@ -313,25 +301,6 @@ export function AudioWaveform({
 		color,
 		burnColor,
 	]);
-
-	useEffect(() => {
-		const container = containerRef.current;
-		if (!container) {
-			return;
-		}
-
-		scrollParentRef.current = findScrollParent({ element: container });
-		const scrollParent = scrollParentRef.current;
-		if (!scrollParent) {
-			return;
-		}
-
-		const handleScroll = () => {
-			drawVisible();
-		};
-		scrollParent.addEventListener("scroll", handleScroll, { passive: true });
-		return () => scrollParent.removeEventListener("scroll", handleScroll);
-	}, [drawVisible]);
 
 	const onResize = useCallback(
 		(entry: ResizeObserverEntry) => {

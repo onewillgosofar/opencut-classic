@@ -15,6 +15,7 @@ pub use compositor::*;
 pub use effects::*;
 #[cfg(target_arch = "wasm32")]
 pub use gpu::*;
+pub use lyrics::*;
 #[cfg(target_arch = "wasm32")]
 pub use masks::*;
 #[cfg(target_arch = "wasm32")]

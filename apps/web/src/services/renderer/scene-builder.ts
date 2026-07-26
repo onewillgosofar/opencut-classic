@@ -1,4 +1,9 @@
-import type { SceneTracks, TimelineTrack } from "@/timeline";
+import type {
+	SceneTracks,
+	TextElement,
+	TimelineElement,
+	TimelineTrack,
+} from "@/timeline";
 import type { MediaAsset } from "@/media/types";
 import { RootNode } from "./nodes/root-node";
 import { VideoNode } from "./nodes/video-node";
@@ -17,6 +22,12 @@ import {
 	readBlendModeFromParams,
 	readOpacityFromParams,
 } from "@/rendering";
+import {
+	addMediaTime,
+	mediaTimeFromSeconds,
+	subMediaTime,
+	ZERO_MEDIA_TIME,
+} from "@/wasm";
 
 const PREVIEW_MAX_IMAGE_SIZE = 2048;
 
@@ -28,6 +39,118 @@ function getVisibleSortedElements({ track }: { track: TimelineTrack }) {
 			if (a.startTime !== b.startTime) return a.startTime - b.startTime;
 			return a.id.localeCompare(b.id);
 		});
+}
+
+function getCueText({ element }: { element: TextElement }): string {
+	const content = element.params.content;
+	const source = typeof content === "string" ? content : element.name;
+	const withoutPunctuation =
+		element.lyricslop?.showPunctuation === false
+			? source
+					.replace(/\p{P}+/gu, "")
+					.replace(/\s{2,}/g, " ")
+					.trim()
+			: source;
+
+	switch (element.lyricslop?.formatting) {
+		case "lowercase":
+			return withoutPunctuation.toLocaleLowerCase();
+		case "uppercase":
+			return withoutPunctuation.toLocaleUpperCase();
+		default:
+			return withoutPunctuation;
+	}
+}
+
+function splitCueLines({ cues }: { cues: TextElement[] }): TextElement[][] {
+	if (cues.every((cue) => cue.lyricslop?.lineId)) {
+		return cues.reduce<TextElement[][]>((lines, cue) => {
+			const currentLine = lines.at(-1);
+			if (
+				!currentLine ||
+				currentLine[0]?.lyricslop?.lineId !== cue.lyricslop?.lineId
+			) {
+				lines.push([cue]);
+			} else {
+				currentLine.push(cue);
+			}
+			return lines;
+		}, []);
+	}
+
+	// Older local projects did not persist source line IDs. A meaningful vocal
+	// pause is still a better line boundary than blindly merging the whole song.
+	return cues.reduce<TextElement[][]>((lines, cue) => {
+		const currentLine = lines.at(-1);
+		const previousCue = currentLine?.at(-1);
+		const pause = previousCue
+			? subMediaTime({
+					a: cue.startTime,
+					b: addMediaTime({
+						a: previousCue.startTime,
+						b: previousCue.duration,
+					}),
+				})
+			: ZERO_MEDIA_TIME;
+		if (!currentLine || pause > mediaTimeFromSeconds({ seconds: 0.45 })) {
+			lines.push([cue]);
+		} else {
+			currentLine.push(cue);
+		}
+		return lines;
+	}, []);
+}
+
+function buildLyricDisplayElements({
+	elements,
+}: {
+	elements: TimelineElement[];
+}): TimelineElement[] {
+	const cues = elements.filter(
+		(element): element is TextElement =>
+			element.type === "text" && element.lyricslop?.role === "cue",
+	);
+	if (cues.length === 0) return elements;
+
+	const display = cues[0]?.lyricslop?.display ?? {
+		mode: "words" as const,
+		wordsPerDisplay: 1,
+	};
+	const groups = splitCueLines({ cues }).flatMap((line) => {
+		if (display.mode === "line") return [line];
+		const wordsPerDisplay = Math.max(1, display.wordsPerDisplay ?? 1);
+		const chunks: TextElement[][] = [];
+		for (let index = 0; index < line.length; index += wordsPerDisplay) {
+			chunks.push(line.slice(index, index + wordsPerDisplay));
+		}
+		return chunks;
+	});
+	const cueIds = new Set(cues.map((cue) => cue.id));
+	const displayCues = groups.flatMap((group) => {
+		const first = group[0];
+		const last = group.at(-1);
+		if (!first || !last) return [];
+		return [
+			{
+				...first,
+				duration: subMediaTime({
+					a: addMediaTime({ a: last.startTime, b: last.duration }),
+					b: first.startTime,
+				}),
+				params: {
+					...first.params,
+					content: group.map((cue) => getCueText({ element: cue })).join(" "),
+				},
+			},
+		];
+	});
+
+	return [
+		...elements.filter((element) => !cueIds.has(element.id)),
+		...displayCues,
+	]
+		.slice()
+		.sort((a, b) => a.startTime - b.startTime || a.id.localeCompare(b.id));
 }
 
 function buildTrackNodes({
@@ -44,7 +167,9 @@ function buildTrackNodes({
 	const nodes: AnyBaseNode[] = [];
 
 	for (const track of tracks) {
-		const elements = getVisibleSortedElements({ track });
+		const elements = buildLyricDisplayElements({
+			elements: getVisibleSortedElements({ track }),
+		});
 
 		for (const element of elements) {
 			if (element.type === "effect") {

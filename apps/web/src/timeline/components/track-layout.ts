@@ -1,11 +1,23 @@
-import type { TrackType } from "@/timeline";
+import type { TimelineTrack, TrackType } from "@/timeline";
+import { isLyricslopCueTrack } from "@/timeline/lyricslop-lane";
 import {
 	KEYFRAME_LANE_HEIGHT_PX,
 	TIMELINE_TRACK_GAP_PX,
 	TIMELINE_TRACK_HEIGHTS_PX,
 } from "./layout";
 
-export function getTrackHeight({ type }: { type: TrackType }): number {
+const LYRIC_CUE_TRACK_HEIGHT_PX = 48;
+
+export function getTrackHeight({
+	type,
+	track,
+}: {
+	type: TrackType;
+	track?: TimelineTrack;
+}): number {
+	if (track && isLyricslopCueTrack({ track })) {
+		return LYRIC_CUE_TRACK_HEIGHT_PX;
+	}
 	return TIMELINE_TRACK_HEIGHTS_PX[type];
 }
 
@@ -27,7 +39,7 @@ export function getCumulativeHeightBefore({
 	trackIndex,
 	getExtraHeight,
 }: {
-	tracks: Array<{ type: TrackType }>;
+	tracks: TimelineTrack[];
 	trackIndex: number;
 	getExtraHeight?: (trackIndex: number) => number;
 }): number {
@@ -36,7 +48,7 @@ export function getCumulativeHeightBefore({
 		.reduce(
 			(sum, track, i) =>
 				sum +
-				getTrackHeight({ type: track.type }) +
+				getTrackHeight({ type: track.type, track }) +
 				(getExtraHeight?.(i) ?? 0) +
 				TIMELINE_TRACK_GAP_PX,
 			0,
@@ -47,12 +59,14 @@ export function getTotalTracksHeight({
 	tracks,
 	getExtraHeight,
 }: {
-	tracks: Array<{ type: TrackType }>;
+	tracks: TimelineTrack[];
 	getExtraHeight?: (trackIndex: number) => number;
 }): number {
 	const tracksHeight = tracks.reduce(
 		(sum, track, i) =>
-			sum + getTrackHeight({ type: track.type }) + (getExtraHeight?.(i) ?? 0),
+			sum +
+			getTrackHeight({ type: track.type, track }) +
+			(getExtraHeight?.(i) ?? 0),
 		0,
 	);
 	const gapsHeight = Math.max(0, tracks.length - 1) * TIMELINE_TRACK_GAP_PX;

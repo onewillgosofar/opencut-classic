@@ -15,8 +15,6 @@ interface TimelineRulerProps {
 	rulerRef: React.Ref<HTMLDivElement>;
 	tracksScrollRef: React.RefObject<HTMLElement | null>;
 	handleWheel: (e: React.WheelEvent) => void;
-	handleTimelineContentClick: (e: React.MouseEvent) => void;
-	handleRulerTrackingMouseDown: (e: React.MouseEvent) => void;
 	handleRulerMouseDown: (e: React.MouseEvent) => void;
 }
 
@@ -26,8 +24,6 @@ export function TimelineRuler({
 	rulerRef,
 	tracksScrollRef,
 	handleWheel,
-	handleTimelineContentClick,
-	handleRulerTrackingMouseDown,
 	handleRulerMouseDown,
 }: TimelineRulerProps) {
 	const durationTicks = useEditor((e) => e.timeline.getTotalDuration());
@@ -108,14 +104,6 @@ export function TimelineRuler({
 			className="relative flex-1 overflow-x-visible"
 			style={{ height: TIMELINE_RULER_HEIGHT_PX }}
 			onWheel={handleWheel}
-			onClick={(event) => {
-				// Ruler seek already happens on mousedown via playhead scrubbing.
-				// Forwarding the follow-up click re-enters the selection-clearing path.
-				if (event.target === event.currentTarget) {
-					handleTimelineContentClick(event);
-				}
-			}}
-			onMouseDown={handleRulerTrackingMouseDown}
 			onKeyDown={() => {}}
 		>
 			<div

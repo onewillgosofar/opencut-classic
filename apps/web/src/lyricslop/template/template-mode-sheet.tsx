@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Check, Clapperboard, Download, LockKeyhole, Video } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,8 @@ import { useEditor } from "@/editor/use-editor";
 import { createDefaultTemplateState, toFootageSlot, type LyricslopTemplateState } from "./contracts";
 import { createTemplateManifest, downloadTemplateManifest } from "./manifest";
 import { loadTemplateState, saveTemplateState } from "./storage";
+import { loadTemplateDraft } from "@/lyricslop/lyrics/storage";
+import { insertCaptionChunksAsTextTrack } from "@/subtitles/insert";
 
 export function TemplateModeSheet() {
 	const editor = useEditor();
@@ -27,6 +29,37 @@ export function TemplateModeSheet() {
 	);
 	const [open, setOpen] = useState(false);
 	const [template, setTemplate] = useState<LyricslopTemplateState | null>(null);
+	const [sourceDraft, setSourceDraft] = useState<ReturnType<typeof loadTemplateDraft>>(null);
+
+	useEffect(() => {
+		if (!project) return;
+		const draft = loadTemplateDraft({ projectId: project.metadata.id });
+		if (!draft) return;
+		const savedTemplate = loadTemplateState({ projectId: project.metadata.id });
+		if (savedTemplate?.lyricsTrackId) return;
+		const trackId = insertCaptionChunksAsTextTrack({
+			editor,
+			captions: draft.cues.map((cue) => ({
+				text: cue.text,
+				startTime: Math.max(0, (cue.startMs - draft.audioStartMs) / 1000),
+				duration: Math.max(0.04, (cue.endMs - cue.startMs) / 1000),
+				style: {
+					fontSize: 8,
+					fontFamily: "Arial",
+					fontWeight: "bold",
+					textAlign: "center",
+					placement: { verticalAlign: "middle" },
+				},
+			})),
+		});
+		if (!trackId) return;
+		const nextTemplate = {
+			...(savedTemplate ?? createDefaultTemplateState({ projectName: project.metadata.name })),
+			lyricsTrackId: trackId,
+		};
+		saveTemplateState({ projectId: project.metadata.id, state: nextTemplate });
+		toast.success("Timed lyrics added to the timeline.");
+	}, [editor, project]);
 
 	const handleOpenChange = (nextOpen: boolean) => {
 		if (nextOpen && project) {
@@ -34,6 +67,7 @@ export function TemplateModeSheet() {
 				loadTemplateState({ projectId: project.metadata.id }) ??
 					createDefaultTemplateState({ projectName: project.metadata.name }),
 			);
+			setSourceDraft(loadTemplateDraft({ projectId: project.metadata.id }));
 		}
 		setOpen(nextOpen);
 	};
@@ -105,6 +139,14 @@ export function TemplateModeSheet() {
 
 				{template && project ? (
 					<div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 py-5">
+						{sourceDraft ? (
+							<div className="space-y-1 rounded-lg border bg-muted/30 p-4">
+								<div className="text-sm font-medium">Lyrics source: {sourceDraft.section.label}</div>
+								<p className="text-muted-foreground text-xs leading-5">
+									{sourceDraft.lines.length} artist lines · {(sourceDraft.audioEndMs - sourceDraft.audioStartMs) / 1000}s song range. Import the local song, then build the visual template around this locked lyric timing.
+								</p>
+							</div>
+						) : null}
 						<div className="space-y-2">
 							<label className="text-sm font-medium" htmlFor="template-name">
 								Template name

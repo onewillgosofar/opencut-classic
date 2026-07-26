@@ -37,12 +37,19 @@ import {
 
 export default function Editor() {
 	const params = useParams();
-	const projectId = params.project_id as string;
+	const projectId = typeof params.project_id === "string" ? params.project_id : "";
 
 	return (
 		<MobileGate>
 			<EditorProvider projectId={projectId}>
-				<div className="bg-background flex h-screen w-screen flex-col overflow-hidden">
+				<div
+					className="bg-background flex flex-col overflow-hidden"
+					style={{
+						height: "90.9091vh",
+						width: "90.9091vw",
+						zoom: 1.1,
+					}}
+				>
 					<DegradedRendererBanner />
 					<EditorHeader />
 					<div className="min-h-0 min-w-0 flex-1">

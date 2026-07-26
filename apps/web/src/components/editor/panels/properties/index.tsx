@@ -14,13 +14,28 @@ import { usePropertiesStore } from "./stores/properties-store";
 import { getPropertiesConfig } from "./registry";
 import { cn } from "@/utils/ui";
 import { EmptyView } from "./empty-view";
+import { LyricslopStylePanel } from "@/lyricslop/song-library/lyrics-style-panel";
 
 export function PropertiesPanel() {
 	const editor = useEditor();
 	useEditor((e) => e.scenes.getActiveSceneOrNull());
 	useEditor((e) => e.media.getAssets());
 	const { selectedElements } = useElementSelection();
-	const { activeTabPerType, setActiveTab } = usePropertiesStore();
+	const {
+		activeTabPerType,
+		setActiveTab,
+		activeLyricslopStyleInstanceId,
+		closeLyricslopStyle,
+	} = usePropertiesStore();
+
+	if (activeLyricslopStyleInstanceId) {
+		return (
+			<LyricslopStylePanel
+				instanceId={activeLyricslopStyleInstanceId}
+				onClose={closeLyricslopStyle}
+			/>
+		);
+	}
 
 	if (selectedElements.length === 0) {
 		return (
