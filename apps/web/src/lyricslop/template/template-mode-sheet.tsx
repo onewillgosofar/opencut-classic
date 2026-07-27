@@ -29,16 +29,10 @@ import {
 	toFootageSlot,
 	type LyricslopTemplateState,
 } from "./contracts";
-import { createTemplateManifest } from "./manifest";
 import { loadTemplateState, saveTemplateState } from "./storage";
 import { loadTemplateDraft } from "@/lyricslop/lyrics/storage";
 import { insertCaptionChunksAsTextTrack } from "@/subtitles/insert";
-import { generateUUID } from "@/utils/id";
-import {
-	getRequiredTemplateMediaIds,
-	getTemplateCompatibilityIssues,
-} from "@/lyricslop/render/compatibility";
-import { saveLockedTemplate } from "@/lyricslop/render/storage";
+import { lockProjectAsTemplate } from "./lock";
 
 export function TemplateModeSheet() {
 	const router = useRouter();
@@ -138,35 +132,20 @@ export function TemplateModeSheet() {
 
 	const lockAndCreateVideo = () => {
 		if (!project || !template?.footageSlot) return;
-		const lockedTemplate = {
-			...template,
-			name: template.name.trim() || project.metadata.name,
-			status: "locked" as const,
-		};
-		const manifest = createTemplateManifest({
-			project,
-			template: lockedTemplate,
-		});
-		const issues = getTemplateCompatibilityIssues({ manifest });
-		if (issues.length > 0) {
-			toast.error("This template needs one quick cleanup", {
-				description: issues[0],
+		try {
+			const { templateId, template: lockedTemplate } = lockProjectAsTemplate({
+				project,
+				template,
 			});
-			return;
+			setTemplate(lockedTemplate);
+			setOpen(false);
+			router.push(`/templates/${templateId}/render`);
+		} catch (error) {
+			toast.error("This template needs one quick cleanup", {
+				description:
+					error instanceof Error ? error.message : "Could not lock template.",
+			});
 		}
-		updateTemplate(() => lockedTemplate);
-		const templateId = generateUUID();
-		saveLockedTemplate({
-			template: {
-				id: templateId,
-				projectId: project.metadata.id,
-				createdAt: new Date().toISOString(),
-				manifest,
-				requiredMediaIds: getRequiredTemplateMediaIds({ manifest }),
-			},
-		});
-		setOpen(false);
-		router.push(`/templates/${templateId}/render`);
 	};
 
 	const status = template?.status === "locked" ? "Locked" : "Draft";

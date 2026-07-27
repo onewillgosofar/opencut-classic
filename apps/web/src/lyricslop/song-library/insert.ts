@@ -12,12 +12,14 @@ import { mediaTimeFromSeconds } from "@/wasm";
 import { generateUUID } from "@/utils/id";
 import type { MediaAsset } from "@/media/types";
 import type { LyricSong, LyricSongLine, LyricSongSection } from "./contracts";
+import { getLyricPreset, type LyricPreset } from "./presets";
+import type { LyricSongRange } from "./structure";
 
 function getArtistWords({ text }: { text: string }): string[] {
 	return text.trim().split(/\s+/).filter(Boolean);
 }
 
-function buildWordCuesForLine({
+export function buildWordCuesForLine({
 	song,
 	line,
 }: {
@@ -85,6 +87,33 @@ export function insertLyricSongIntoTimeline({
 	mediaAsset: MediaAsset;
 	replaceExistingLyricTimeline?: boolean;
 }): void {
+	insertLyricSongRangeIntoTimeline({
+		editor,
+		song,
+		mediaAsset,
+		range: { startMs: 0, endMs: song.durationMs },
+		preset: getLyricPreset({ id: "tiktok-default" }),
+		replaceExistingLyricTimeline,
+	});
+}
+
+export function insertLyricSongRangeIntoTimeline({
+	editor,
+	song,
+	mediaAsset,
+	range,
+	preset,
+	replaceExistingLyricTimeline = false,
+}: {
+	editor: EditorCore;
+	song: LyricSong;
+	mediaAsset: MediaAsset;
+	range: LyricSongRange;
+	preset: LyricPreset;
+	replaceExistingLyricTimeline?: boolean;
+}): { instanceId: string; textTrackId: string; audioTrackId: string } {
+	const startMs = Math.max(0, Math.min(range.startMs, song.durationMs));
+	const endMs = Math.max(startMs + 40, Math.min(range.endMs, song.durationMs));
 	const instanceId = generateUUID();
 	const textTrack = new AddTrackCommand({
 		type: "text",
@@ -96,14 +125,22 @@ export function insertLyricSongIntoTimeline({
 		name: "Song audio",
 	});
 	const canvasSize = editor.project.getActive().settings.canvasSize;
+	const sourceDuration = mediaTimeFromSeconds({
+		seconds: song.durationMs / 1000,
+	});
 	const audioElement = {
 		...buildElementFromMedia({
 			mediaId: mediaAsset.id,
 			mediaType: "audio",
 			name: `${song.name} — Song audio`,
-			duration: mediaTimeFromSeconds({ seconds: song.durationMs / 1000 }),
+			duration: mediaTimeFromSeconds({ seconds: (endMs - startMs) / 1000 }),
 			startTime: mediaTimeFromSeconds({ seconds: 0 }),
 		}),
+		trimStart: mediaTimeFromSeconds({ seconds: startMs / 1000 }),
+		trimEnd: mediaTimeFromSeconds({
+			seconds: Math.max(0, (song.durationMs - endMs) / 1000),
+		}),
+		sourceDuration,
 		lyricslop: {
 			masterId: song.id,
 			masterVersion: song.masterVersion,
@@ -132,7 +169,9 @@ export function insertLyricSongIntoTimeline({
 			element: audioElement,
 		}),
 		...song.lines.flatMap((line, lineIndex) => {
-			const words = buildWordCuesForLine({ song, line });
+			const words = buildWordCuesForLine({ song, line }).filter(
+				(word) => word.startMs >= startMs && word.endMs <= endMs,
+			);
 			if (words.length === 0) return [];
 			const section = sectionForLine({ song, line });
 			return words.map((word, wordIndex) => {
@@ -141,12 +180,17 @@ export function insertLyricSongIntoTimeline({
 					canvasSize,
 					caption: {
 						text: word.text,
-						startTime: word.startMs / 1000,
+						startTime: (word.startMs - startMs) / 1000,
 						duration: Math.max(0.04, (word.endMs - word.startMs) / 1000),
 						style: {
-							fontSize: 2,
-							fontWeight: "bold",
-							placement: { verticalAlign: "middle" },
+							fontFamily: preset.style.fontFamily,
+							fontSize: preset.style.fontSize,
+							fontWeight: preset.style.fontWeight,
+							color: preset.style.color,
+							placement: {
+								verticalAlign: preset.style.verticalAlign,
+								marginVerticalRatio: preset.style.marginVerticalRatio,
+							},
 						},
 					},
 				});
@@ -156,11 +200,11 @@ export function insertLyricSongIntoTimeline({
 						...cue,
 						params: {
 							...cue.params,
-							fontFamily: "TikTok Sans",
-							fontSize: 2,
-							color: "#ffffff",
-							outlineColor: "#000000",
-							outlineWidth: 1,
+							fontFamily: preset.style.fontFamily,
+							fontSize: preset.style.fontSize,
+							color: preset.style.color,
+							outlineColor: preset.style.outlineColor,
+							outlineWidth: preset.style.outlineWidth,
 						},
 						name: section ? `${section.name}: ${word.text}` : word.text,
 						lyricslop: {
@@ -169,7 +213,9 @@ export function insertLyricSongIntoTimeline({
 							instanceId,
 							role: "cue" as const,
 							lineId: line.id,
-							display: { mode: "words" as const, wordsPerDisplay: 1 },
+							display: preset.display,
+							formatting: preset.formatting,
+							showPunctuation: preset.showPunctuation,
 							...(section
 								? {
 										sectionId: section.id,
@@ -184,6 +230,11 @@ export function insertLyricSongIntoTimeline({
 		}),
 	];
 	editor.command.execute({ command: new BatchCommand(commands) });
+	return {
+		instanceId,
+		textTrackId: textTrack.getTrackId(),
+		audioTrackId: audioTrack.getTrackId(),
+	};
 }
 
 function getExistingLyricTimelineElements({ editor }: { editor: EditorCore }) {

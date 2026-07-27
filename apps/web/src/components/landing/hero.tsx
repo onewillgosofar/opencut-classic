@@ -23,15 +23,20 @@ export function Hero() {
 				</div>
 
 				<p className="text-muted-foreground mx-auto mt-10 max-w-xl text-base font-light tracking-wide sm:text-xl">
-					A simple but powerful video editor that gets the job done. Works on
-					any platform.
+					Upload one song, perfect its lyrics once, then turn any stock footage
+					into a timed lyric video.
 				</p>
 
-				<div className="mt-8 flex justify-center gap-8">
-					<Link href="/projects">
+				<div className="mt-8 flex flex-wrap justify-center gap-3">
+					<Link href="/create">
 						<Button type="submit" size="lg" className="h-11 text-base">
-							Try early beta
+							Create lyric video
 							<ArrowRight className="ml-0.5" />
+						</Button>
+					</Link>
+					<Link href="/projects">
+						<Button size="lg" className="h-11 text-base" variant="outline">
+							Open advanced Studio
 						</Button>
 					</Link>
 				</div>

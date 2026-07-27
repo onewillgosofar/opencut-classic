@@ -18,12 +18,23 @@ export interface VirtualFootageSlot {
 /** A template may reserve an empty slot when footage is supplied at render time. */
 export type FootageSlot = TimelineVideoFootageSlot | VirtualFootageSlot;
 
+export interface LyricslopTemplateSource {
+	songId: string;
+	songVersion: number;
+	startMs: number;
+	endMs: number;
+	sectionId?: string;
+	presetId?: string;
+}
+
 export interface LyricslopTemplateState {
 	name: string;
 	status: "draft" | "locked";
 	version: number;
 	footageSlot: FootageSlot | null;
 	lyricsTrackId?: string;
+	/** Optional V1 provenance. Old templates remain valid without it. */
+	source?: LyricslopTemplateSource;
 }
 
 export interface LyricslopTemplateManifest {

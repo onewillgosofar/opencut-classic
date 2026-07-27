@@ -12,14 +12,12 @@ marked footage slot for batch promo renders.
    and effects are authored by the artist.
 2. Select exactly one video clip in the timeline and use **Template mode** to
    declare it the main footage slot.
-3. Use **Lock & export manifest** to download a versioned
-   `*.lyricslop.json` template manifest.
+3. Use **Lock template & create video** to save an immutable local template
+   and open the in-app render flow.
 
-The manifest export is intentionally the first bridge boundary. It preserves
-the real project state and slot identity without claiming that arbitrary
-OpenCut effects already have Remotion parity. The compiler and batch renderer
-will only support verified rendering primitives before a template can be used
-for production.
+The locked snapshot preserves the real project state and slot identity without
+claiming that arbitrary OpenCut effects already have Remotion parity. The local
+compiler and batch renderer support only verified rendering primitives.
 
 ## Run Lyricslop Studio locally
 
@@ -62,11 +60,17 @@ committed. The ElevenLabs key stays server-side in the macOS Keychain entry
 
 ## Status and next boundary
 
-The Studio-to-manifest boundary is working. The next implementation stage is a
-constrained Remotion compiler that consumes the exported manifest, renders the
-lyric cues and replaces only the declared footage slot. It must reject
-unsupported OpenCut primitives rather than silently producing a visually
-different render.
+The Studio-to-template-to-local-Remotion boundary is working. The primary
+entry is now **Quick Create** (`/create`): import and prepare a lyric song,
+choose its part and style, then create a reusable template or render a single
+video.
+
+**Collections** (`/collections`) add local batch production around one locked
+template: artist brief, public-source scout, explicit approval and a serial
+local render queue. The current Monid/Gemini scout adapter is intentionally
+configurable while its visual-evaluator choice is validated. Read
+[`docs/lyricslop-collections.md`](docs/lyricslop-collections.md) before
+configuring a live scout.
 
 This fork retains OpenCut's MIT license. See [LICENSE](LICENSE) and the
 upstream project attribution below.

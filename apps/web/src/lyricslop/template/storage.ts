@@ -1,4 +1,8 @@
-import type { FootageSlot, LyricslopTemplateState } from "./contracts";
+import type {
+	FootageSlot,
+	LyricslopTemplateSource,
+	LyricslopTemplateState,
+} from "./contracts";
 
 const STORAGE_PREFIX = "lyricslop:template:";
 
@@ -43,6 +47,7 @@ function parseTemplateState(value: unknown): LyricslopTemplateState | null {
 	) {
 		return null;
 	}
+	const source = parseTemplateSource(candidate.source);
 	return {
 		name: candidate.name,
 		status: candidate.status,
@@ -51,6 +56,29 @@ function parseTemplateState(value: unknown): LyricslopTemplateState | null {
 		...(typeof candidate.lyricsTrackId === "string"
 			? { lyricsTrackId: candidate.lyricsTrackId }
 			: {}),
+		...(source ? { source } : {}),
+	};
+}
+
+function parseTemplateSource(value: unknown): LyricslopTemplateSource | null {
+	if (!isRecord(value)) return null;
+	if (
+		typeof value.songId !== "string" ||
+		typeof value.songVersion !== "number" ||
+		typeof value.startMs !== "number" ||
+		typeof value.endMs !== "number"
+	) {
+		return null;
+	}
+	return {
+		songId: value.songId,
+		songVersion: value.songVersion,
+		startMs: value.startMs,
+		endMs: value.endMs,
+		...(typeof value.sectionId === "string"
+			? { sectionId: value.sectionId }
+			: {}),
+		...(typeof value.presetId === "string" ? { presetId: value.presetId } : {}),
 	};
 }
 

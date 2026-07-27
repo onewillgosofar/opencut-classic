@@ -166,11 +166,7 @@ function getLyrics({
 	);
 	const grouped = new Map<string, typeof words>();
 	for (const word of words) {
-		const mode = word.meta.display?.mode ?? "words";
-		const key =
-			mode === "line"
-				? `${word.meta.instanceId}:${word.meta.lineId ?? word.element.id}`
-				: `${word.meta.instanceId}:words`;
+		const key = `${word.meta.instanceId}:${word.meta.lineId ?? word.element.id}`;
 		grouped.set(key, [...(grouped.get(key) ?? []), word]);
 	}
 

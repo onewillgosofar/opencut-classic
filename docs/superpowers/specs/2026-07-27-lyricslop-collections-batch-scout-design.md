@@ -2,8 +2,13 @@
 
 ## Status
 
-Validated product design. This document defines the next subsystem after Quick
-Create; it does not authorize implementation by itself.
+Implemented initial local slice on 2026-07-27. The persisted collection
+workspace, approval gate and serial local batch queue are in the app. The
+Monid + Gemini scout adapter requires local provider configuration and still
+needs a live-provider quality evaluation before it becomes the committed V1
+visual-taste decision. See
+[`docs/lyricslop-collections.md`](../../lyricslop-collections.md) for the
+current implementation boundary and next test.
 
 ## Goal
 

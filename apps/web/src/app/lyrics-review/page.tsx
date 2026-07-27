@@ -1,5 +1,5 @@
-import { LyricsReviewDesk } from "@/lyricslop/lyrics/lyrics-review-desk";
+import { LyricsReviewClient } from "./lyrics-review-client";
 
 export default function LyricsReviewPage() {
-	return <LyricsReviewDesk />;
+	return <LyricsReviewClient />;
 }

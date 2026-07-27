@@ -16,7 +16,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { cn } from "@/utils/ui";
-import { DEFAULT_LOGO_URL, SITE_URL } from "@/site/brand";
+import { DEFAULT_LOGO_URL } from "@/site/brand";
 import { SOCIAL_LINKS } from "@/site/social";
 import {
 	ContextMenu,
@@ -125,8 +125,13 @@ export function Header() {
 							</Button>
 						</Link>
 						<Link href="/projects">
+							<Button className="text-sm" variant="outline">
+								Studio
+							</Button>
+						</Link>
+						<Link href="/create">
 							<Button className="text-sm">
-								Projects
+								Create
 								<ArrowRight className="size-4" />
 							</Button>
 						</Link>
@@ -158,6 +163,20 @@ export function Header() {
 							}}
 						/>
 						<nav className="flex flex-col gap-3 px-6 pt-[5rem]">
+							<Link
+								href="/create"
+								className="text-2xl font-semibold"
+								onClick={closeMenu}
+							>
+								Create
+							</Link>
+							<Link
+								href="/projects"
+								className="text-2xl font-semibold"
+								onClick={closeMenu}
+							>
+								Advanced Studio
+							</Link>
 							{links.map((link, index) => (
 								<motion.div
 									key={link.href}

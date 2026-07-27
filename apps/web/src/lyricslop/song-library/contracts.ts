@@ -32,6 +32,10 @@ export interface LyricSongSection {
 	startLineId: string;
 	endLineId: string;
 	color: string;
+	/** Sections created by a split share one logical root such as Verse 1. */
+	splitGroupId?: string;
+	/** Alphabetic child marker for split sections, e.g. Verse 1a / Verse 1b. */
+	variant?: string;
 }
 
 export interface LyricSong {
@@ -148,6 +152,31 @@ export function createLyricSongFromTranscript({
 			lines.length > 0
 				? lines
 				: [{ id: generateUUID(), text: transcript.text, wordIds: [] }],
+		sections: [],
+		createdAt: now,
+		updatedAt: now,
+	};
+}
+
+export function createLyricSongDraft({
+	file,
+	durationMs,
+}: {
+	file: File;
+	durationMs: number;
+}): LyricSong {
+	const now = new Date().toISOString();
+	return {
+		id: generateUUID(),
+		schemaVersion: LYRIC_SONG_SCHEMA_VERSION,
+		name: file.name.replace(/\.[^.]+$/, ""),
+		file,
+		durationMs,
+		provider: "elevenlabs",
+		status: "review",
+		masterVersion: 1,
+		words: [],
+		lines: [{ id: generateUUID(), text: "", wordIds: [] }],
 		sections: [],
 		createdAt: now,
 		updatedAt: now,

@@ -14,3 +14,7 @@ export async function listLyricSongs(): Promise<LyricSong[]> {
 export async function saveLyricSong(song: LyricSong): Promise<void> {
 	await adapter.set({ key: song.id, value: song });
 }
+
+export async function removeLyricSong(songId: string): Promise<void> {
+	await adapter.remove(songId);
+}
