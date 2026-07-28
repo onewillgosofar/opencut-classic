@@ -38,6 +38,7 @@ export type ScoutCandidate = {
 	width?: number;
 	height?: number;
 	previewUrl?: string;
+	posterUrl?: string;
 	scoutRunId: string;
 	status: CandidateStatus;
 	scores: { visualFit?: number; trendContext?: number; technicalQuality?: number };
@@ -90,15 +91,41 @@ export type LyricCollection = {
 	brief: CollectionBrief;
 	candidates: ScoutCandidate[];
 	batches: CollectionBatch[];
+	codexScoutRequestId?: string;
 	createdAt: string;
 	updatedAt: string;
 };
 
 export type ScoutSetup = {
 	monidConfigured: boolean;
-	geminiConfigured: boolean;
 	ready: boolean;
 	message: string;
+};
+
+/**
+ * A local handoff from the browser workspace to the Codex scout. Only the
+ * collection brief crosses this boundary; artist media never does.
+ */
+export type CodexScoutRequest = {
+	id: string;
+	collectionId: string;
+	brief: CollectionBrief;
+	status: "awaiting_codex" | "running" | "ready" | "failed";
+	createdAt: string;
+	updatedAt: string;
+	candidates: ScoutCandidate[];
+	note?: string;
+	activity: CodexScoutActivity[];
+};
+
+/** A human-readable, credential-free audit trail for a local Codex scout. */
+export type CodexScoutActivity = {
+	id: string;
+	stage: "queued" | "discovery" | "evaluation" | "ready" | "failed";
+	status: "pending" | "running" | "completed" | "failed";
+	label: string;
+	detail?: string;
+	createdAt: string;
 };
 
 export const RIGHTS_CONFIRMATION =

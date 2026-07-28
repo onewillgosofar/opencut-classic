@@ -4,9 +4,10 @@
 
 Implemented initial local slice on 2026-07-27. The persisted collection
 workspace, approval gate and serial local batch queue are in the app. The
-Monid + Gemini scout adapter requires local provider configuration and still
-needs a live-provider quality evaluation before it becomes the committed V1
-visual-taste decision. See
+normal V1 scout is now a local Codex + Monid bridge: Codex owns discovery and
+visual evaluation, while the browser remains the local artist-review surface.
+It needs a live Monid provider quality evaluation before it becomes routine.
+See
 [`docs/lyricslop-collections.md`](../../lyricslop-collections.md) for the
 current implementation boundary and next test.
 

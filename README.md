@@ -66,9 +66,9 @@ choose its part and style, then create a reusable template or render a single
 video.
 
 **Collections** (`/collections`) add local batch production around one locked
-template: artist brief, public-source scout, explicit approval and a serial
-local render queue. The current Monid/Gemini scout adapter is intentionally
-configurable while its visual-evaluator choice is validated. Read
+template: artist brief, a **Codex + Monid** public-source scout, explicit
+approval and a serial local render queue. Codex performs the visual review;
+the browser only stores the brief and shows reviewable recommendations. Read
 [`docs/lyricslop-collections.md`](docs/lyricslop-collections.md) before
 configuring a live scout.
 

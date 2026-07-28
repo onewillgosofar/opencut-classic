@@ -32,24 +32,44 @@ The batch worker only accepts loopback requests and public HTTP(S) candidate
 URLs. It invokes the local `yt-dlp` binary directly rather than the interactive
 Yoinks CLI.
 
-## Scout integration status
+## Codex + Monid scout bridge
 
-The app now has a server-only `ScoutProvider` boundary and a Monid adapter.
-It discovers a live tool catalog, then invokes the explicitly configured
-public-social endpoint. Gemini evaluates only public image previews supplied
-by that tool; it never receives song media or artist projects.
+The V1 scout is deliberately local-first and agent-operated:
 
-The exact vision provider is deliberately **not a product decision yet**.
-Gemini is the current adapter for local testing, not a locked V1 dependency.
-The next session should compare:
+1. The artist saves a brief in the Collection workspace with `Ask Codex to
+   scout`.
+2. Lyricslop writes a local request under
+   `~/Library/Application Support/Lyricslop/scout-bridge` — only the brief,
+   references, platform selection and collection ID are stored there.
+3. Codex uses Monid to discover and run an appropriate public-social data
+   provider, reviews the returned public candidates against the brief and
+   reference links, then writes normalized recommendations back to that local
+   request.
+4. The browser polls only the local Loopback route. The artist must click
+   `Apply recommendations for review` before cards are added to the
+   browser-local collection, and must still approve each download candidate.
 
-1. the built-in Codex/agent visual review path;
-2. Gemini vision cost and practical preview quality;
-3. a lower-cost alternative such as Kimi K3, provided it supports the needed
-   image-input and structured-output workflow.
+This removes Gemini from V1. No song audio, template media or browser project
+database is sent to Monid during the scout. Monid receives only the public
+search request needed to discover candidates. `ScoutProvider` and the
+candidate/evidence schema stay available as a future direct provider path, but
+the normal product flow is Codex-operated visual review.
 
-Keep `ScoutProvider` and the candidate/evidence schema stable while swapping
-the evaluator. The artist approval gate remains mandatory for all options.
+### Local agent protocol
+
+When the artist asks Codex to scout, Codex reads pending work from the local
+Loopback endpoint, uses the existing Monid adapter to find public candidates,
+then posts its selected, reasoned results back to the same request:
+
+```text
+GET  /api/lyricslop/scout/requests
+POST /api/lyricslop/scout                 # Monid discovery only
+POST /api/lyricslop/scout/requests/:id/results
+```
+
+The result endpoint normalizes URLs and metadata again before persisting the
+recommendations. It accepts Loopback requests only. Codex never triggers the
+download or batch routes; those remain explicit artist actions in the browser.
 
 ## Required local configuration for the live scout
 
@@ -58,7 +78,6 @@ in committed files:
 
 ```bash
 MONID_API_KEY=
-GEMINI_API_KEY=
 MONID_SCOUT_PROVIDER=
 MONID_SCOUT_ENDPOINT=
 ```
@@ -74,7 +93,7 @@ available metadata/preview URLs.
    brief.
 2. Configure one real Monid public-social endpoint and test its normalised
    output with a small shortlist.
-3. Compare candidate ranking and explanations from Gemini against an
-   alternative evaluator before committing to a paid visual model.
+3. Ask Codex in this local task to process the saved request through Monid;
+   inspect the returned reasons before applying the shortlist.
 4. Approve a few sources, accept the rights acknowledgement and verify the
    serial local MP4 queue end to end.
