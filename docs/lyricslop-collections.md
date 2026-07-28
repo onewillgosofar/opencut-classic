@@ -12,7 +12,8 @@ status files and finished MP4s live under:
 
 The artist creates a collection with exactly one immutable template, a
 creative brief, two to five reference links and selected public platforms. The
-workspace shows a three-column 9:16 candidate review grid. Only clips the
+workspace shows a four-column 9:16 candidate review grid on wide desktop
+screens. Only clips the
 artist explicitly approves can enter a batch.
 
 Before a batch starts, the artist must accept the source-rights confirmation.
@@ -32,34 +33,44 @@ The batch worker only accepts loopback requests and public HTTP(S) candidate
 URLs. It invokes the local `yt-dlp` binary directly rather than the interactive
 Yoinks CLI.
 
-## Codex + Monid scout bridge
+## Current Codex + Monid scout bridge
 
-The V1 scout is deliberately local-first and agent-operated:
+The currently implemented scout is local-first but does not yet perform a real
+visual model evaluation:
 
 1. The artist saves a brief in the Collection workspace with `Ask Codex to
    scout`.
 2. Lyricslop writes a local request under
    `~/Library/Application Support/Lyricslop/scout-bridge` — only the brief,
    references, platform selection and collection ID are stored there.
-3. Codex uses Monid to discover and run an appropriate public-social data
-   provider, reviews the returned public candidates against the brief and
-   reference links, then writes normalized recommendations back to that local
-   request.
+3. The local worker uses fixed Monid public-social search endpoints and writes
+   normalized candidates back to that local request.
 4. The browser polls only the local Loopback route. The artist must click
    `Apply recommendations for review` before cards are added to the
    browser-local collection, and must still approve each download candidate.
 
-This removes Gemini from V1. No song audio, template media or browser project
-database is sent to Monid during the scout. Monid receives only the public
-search request needed to discover candidates. `ScoutProvider` and the
-candidate/evidence schema stay available as a future direct provider path, but
-the normal product flow is Codex-operated visual review.
+No song audio, template media or browser project database is sent to Monid
+during the scout. Monid receives only the public search request needed to
+discover candidates.
+
+The current UI name is misleading: Codex does not inspect the candidate video.
+Taste and Trend are not populated, and the existing Quality value is only a
+rough vertical-metadata fallback. This must not be treated as a completed
+visual-evaluation pipeline.
+
+The approved replacement is documented in
+[`lyricslop-qwen-scout-v1.md`](./lyricslop-qwen-scout-v1.md), with the
+date-specific implementation sequence in
+[`lyricslop-qwen-scout-v1-implementation-plan.md`](./lyricslop-qwen-scout-v1-implementation-plan.md).
+It uses Monid for discovery and engagement, Qwen3.7 Flash through the standard
+OpenRouter API for actual video inspection, and a deterministic maximum of
+three internal search rounds.
 
 ### Local agent protocol
 
-When the artist asks Codex to scout, Codex reads pending work from the local
-Loopback endpoint, uses the existing Monid adapter to find public candidates,
-then posts its selected, reasoned results back to the same request:
+The current local worker reads pending work from the Loopback endpoint, uses
+the existing Monid adapter to find public candidates, then posts normalized
+results back to the same request:
 
 ```text
 GET  /api/lyricslop/scout/requests
@@ -71,29 +82,28 @@ The result endpoint normalizes URLs and metadata again before persisting the
 recommendations. It accepts Loopback requests only. Codex never triggers the
 download or batch routes; those remain explicit artist actions in the browser.
 
-## Required local configuration for the live scout
+## Required local configuration for the current scout
 
-These stay in `apps/web/.env.local` or another local server environment, never
-in committed files:
+The current worker calls the installed `monid` CLI and uses its local
+credential store. Configure it outside the repository and verify the CLI
+before starting Lyricslop:
 
 ```bash
-MONID_API_KEY=
-MONID_SCOUT_PROVIDER=
-MONID_SCOUT_ENDPOINT=
+monid balance
 ```
 
-`MONID_SCOUT_PROVIDER` and `MONID_SCOUT_ENDPOINT` are chosen after inspecting
-a compatible Monid tool. The configured tool must accept the collection query,
-selected platforms and a result limit, and return public source URLs plus any
-available metadata/preview URLs.
+The approved Qwen replacement additionally requires
+`OPENROUTER_API_KEY` in `apps/web/.env.local` or another local server
+environment. It is not used by the current discovery-only implementation and
+must never be committed.
 
 ## Practical next test
 
 1. Open `/collections`, create a collection from a locked template and save a
    brief.
-2. Configure one real Monid public-social endpoint and test its normalised
-   output with a small shortlist.
-3. Ask Codex in this local task to process the saved request through Monid;
-   inspect the returned reasons before applying the shortlist.
+2. Verify the local Monid CLI and test its normalised output with a small
+   shortlist.
+3. Start the local request and confirm that the current output is treated as
+   discovery-only rather than visual evaluation.
 4. Approve a few sources, accept the rights acknowledgement and verify the
    serial local MP4 queue end to end.
