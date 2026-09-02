@@ -1,12 +1,45 @@
-# Lyricslop Studio
+# Lyricslop Studio / Lyre
 
-Lyricslop Studio is a local-first fork of OpenCut Classic for authoring exact
-lyric-video templates. The artist works in the full multi-track editor, marks
-one explicit footage slot, and exports an immutable template manifest. A later
-Lyricslop Remotion compiler consumes that manifest and replaces only the
-marked footage slot for batch promo renders.
+## Lyre: Agent-Operated Workflow (NEW)
 
-## Current template-mode slice
+**Lyre** is the agent-operated rebuild of Lyricslop for production use.
+
+- **Kirly** (manager agent) orchestrates the pipeline
+- **Lyre agents** handle transcription, alignment, and rendering via API
+- **Nico (SWIN)** only uses the **Lyric Look Editor** (font, size, outline, display mode)
+
+**No more OpenCut timeline, Template mode, or Remotion Studio clicks.**
+
+### Quick Start for Agents
+
+```bash
+# 1. Create document from MP3
+POST /api/lyre/documents -F "file=@song.mp3"
+
+# 2. (Optional) Align corrected lyrics
+POST /api/lyre/documents/:id/align -F "file=@song.mp3" -F "text=corrected words"
+
+# 3. Render with footage
+POST /api/lyre/render -F 'document={...}' -F "audio=@song.mp3" -F "footage=@video.mp4"
+
+# 4. Poll & download
+GET /api/lyre/render/:jobId
+GET /api/lyre/render/:jobId/output
+```
+
+**Human GUI**: http://localhost:3000/lyre → Edit Look
+
+**Full docs**: [docs/lyre-agent-architecture.md](docs/lyre-agent-architecture.md)
+
+---
+
+## Lyricslop Studio (Legacy OpenCut-based)
+
+Lyricslop Studio is the original local-first fork of OpenCut Classic for authoring
+lyric-video templates via the full multi-track editor. **This workflow is being
+replaced by Lyre** (see above).
+
+### Current template-mode slice (Legacy)
 
 1. Create the full edit in the editor: song, lyric text, fonts, layout, cuts
    and effects are authored by the artist.
